@@ -2,6 +2,11 @@
   "version": 2,
   "buildCommand": "npm --prefix frontend run build",
   "outputDirectory": "frontend/dist",
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "{database/**,backend/data/**}"
+    }
+  },
   "headers": [
     {
       "source": "/requirements.txt",
@@ -9,6 +14,19 @@
         {
           "key": "Content-Disposition",
           "value": "attachment; filename=\"requirements.txt\""
+        },
+        {
+          "key": "Content-Type",
+          "value": "text/plain; charset=utf-8"
+        }
+      ]
+    },
+    {
+      "source": "/prompt.txt",
+      "headers": [
+        {
+          "key": "Content-Disposition",
+          "value": "attachment; filename=\"prompt.txt\""
         },
         {
           "key": "Content-Type",

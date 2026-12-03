@@ -253,6 +253,14 @@ function executeQuery(sql, params = []) {
 
   // ==================== 1. SELECT QUERIES ====================
   if (lowerSql.startsWith('select')) {
+    // Generic fast row count for single-table COUNT(*) queries
+    const genericCountMatch = cleanSql.trim().match(/^SELECT\s+COUNT\(\*\)\s+AS\s+([a-z0-9_]+)\s+FROM\s+([a-z0-9_]+)\s*;?$/i);
+    if (genericCountMatch) {
+      const alias = genericCountMatch[1];
+      const tbl = genericCountMatch[2].toLowerCase();
+      return [{ [alias]: Array.isArray(db[tbl]) ? db[tbl].length : 0 }];
+    }
+
     // 1.1 Business Settings
     if (lowerSql.includes('from business_settings')) {
       if (lowerSql.includes('where setting_key =')) {
@@ -463,8 +471,57 @@ function executeQuery(sql, params = []) {
         return [{
           id: u.id,
           full_name: u.full_name,
+          username: u.username || null,
           email: u.email,
           phone: u.phone,
+          role: u.role,
+          account_type: u.account_type,
+          is_active: u.is_active,
+          shop_name: cp?.shop_name || null,
+          gst_number: cp?.gst_number || null,
+          verification_status: resolveVerificationStatus(u, cp)
+        }];
+      }
+      if (
+        (lowerSql.includes('u.email = ?') || lowerSql.includes('email = ?')) &&
+        (lowerSql.includes('u.username = ?') || lowerSql.includes('username = ?'))
+      ) {
+        const p1 = String(params[0] || '').trim().toLowerCase();
+        const p2 = String(params[1] || params[0] || '').trim().toLowerCase();
+        const u = db.users.find(
+          x =>
+            (x.email && x.email.toLowerCase() === p1) ||
+            (x.username && x.username.toLowerCase() === p2)
+        );
+        if (!u) return [];
+        const cp = db.customer_profiles.find(p => Number(p.user_id) === u.id);
+        return [{
+          id: u.id,
+          full_name: u.full_name,
+          username: u.username || null,
+          email: u.email,
+          phone: u.phone,
+          password_hash: u.password_hash,
+          role: u.role,
+          account_type: u.account_type,
+          is_active: u.is_active,
+          shop_name: cp?.shop_name || null,
+          gst_number: cp?.gst_number || null,
+          verification_status: resolveVerificationStatus(u, cp)
+        }];
+      }
+      if (lowerSql.includes('where u.username = ?') || lowerSql.includes('where username = ?')) {
+        const uname = String(params[0] || '').trim().toLowerCase();
+        const u = db.users.find(x => x.username && x.username.toLowerCase() === uname);
+        if (!u) return [];
+        const cp = db.customer_profiles.find(p => Number(p.user_id) === u.id);
+        return [{
+          id: u.id,
+          full_name: u.full_name,
+          username: u.username || null,
+          email: u.email,
+          phone: u.phone,
+          password_hash: u.password_hash,
           role: u.role,
           account_type: u.account_type,
           is_active: u.is_active,
@@ -481,6 +538,7 @@ function executeQuery(sql, params = []) {
         return [{
           id: u.id,
           full_name: u.full_name,
+          username: u.username || null,
           email: u.email,
           phone: u.phone,
           password_hash: u.password_hash,
@@ -502,6 +560,7 @@ function executeQuery(sql, params = []) {
           return {
             id: c.id,
             full_name: c.full_name,
+            username: c.username || null,
             email: c.email,
             phone: c.phone,
             role: c.role,
@@ -531,6 +590,7 @@ function executeQuery(sql, params = []) {
           const term = String(params[pIdx] || '').replace(/%/g, '').toLowerCase();
           custs = custs.filter(c =>
             (c.full_name && c.full_name.toLowerCase().includes(term)) ||
+            (c.username && c.username.toLowerCase().includes(term)) ||
             (c.email && c.email.toLowerCase().includes(term)) ||
             (c.phone && c.phone.toLowerCase().includes(term)) ||
             (c.shop_name && c.shop_name.toLowerCase().includes(term))
@@ -972,10 +1032,34 @@ function executeQuery(sql, params = []) {
 
     // 1.17 Addresses
     if (lowerSql.includes('from addresses')) {
-      const uid = params[0];
-      return db.addresses
-        .filter(a => Number(a.user_id) === Number(uid))
-        .sort((a, b) => (b.is_default ? 1 : 0) - (a.is_default ? 1 : 0) || new Date(b.created_at || 0) - new Date(a.created_at || 0));
+      if (lowerSql.includes('where user_id = ?')) {
+        const uid = params[0];
+        return db.addresses
+          .filter(a => Number(a.user_id) === Number(uid))
+          .sort((a, b) => (b.is_default ? 1 : 0) - (a.is_default ? 1 : 0) || new Date(b.created_at || 0) - new Date(a.created_at || 0));
+      }
+      return [...db.addresses].sort((a, b) => Number(b.id) - Number(a.id));
+    }
+
+    // 1.18 Notifications
+    if (lowerSql.includes('from notifications')) {
+      let rows = [...db.notifications].sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0) || Number(b.id) - Number(a.id));
+      if (lowerSql.includes('limit ?') && params.length > 0) {
+        const lim = Math.max(1, parseInt(params[params.length - 1], 10) || 20);
+        rows = rows.slice(0, lim);
+      }
+      return rows;
+    }
+
+    // 1.19 Customer Profiles, Inventory & Payments (for DB Inspector)
+    if (lowerSql.includes('from customer_profiles')) {
+      return [...db.customer_profiles].sort((a, b) => Number(b.id) - Number(a.id));
+    }
+    if (lowerSql.includes('from inventory') && !lowerSql.includes('from products')) {
+      return [...db.inventory].sort((a, b) => Number(b.id) - Number(a.id));
+    }
+    if (lowerSql.includes('from payments')) {
+      return [...db.payments].sort((a, b) => Number(b.id) - Number(a.id));
     }
 
     return [];
@@ -985,14 +1069,16 @@ function executeQuery(sql, params = []) {
   if (lowerSql.startsWith('insert')) {
     if (lowerSql.includes('into users')) {
       const newId = nextId(db.users);
+      const hasUsername = lowerSql.includes('username');
       db.users.push({
         id: newId,
         full_name: params[0],
-        email: params[1],
-        phone: params[2],
-        password_hash: params[3],
+        username: hasUsername ? (params[1] || null) : null,
+        email: hasUsername ? params[2] : params[1],
+        phone: hasUsername ? params[3] : params[2],
+        password_hash: hasUsername ? params[4] : params[3],
         role: lowerSql.includes("'admin'") ? 'admin' : 'customer',
-        account_type: params[4] || (lowerSql.includes("'wholesale'") ? 'wholesale' : 'retail'),
+        account_type: (hasUsername ? params[5] : params[4]) || (lowerSql.includes("'wholesale'") ? 'wholesale' : 'retail'),
         is_active: true,
         created_at: new Date().toISOString()
       });
@@ -1303,12 +1389,18 @@ function executeQuery(sql, params = []) {
 
     if (lowerSql.includes('into notifications')) {
       const newId = nextId(db.notifications);
+      const isExtended = lowerSql.includes('channel') && params.length >= 5;
       db.notifications.push({
         id: newId,
-        user_id: null,
-        title: params[0],
-        message: params[1],
-        type: 'order',
+        user_id: isExtended ? (params[0] ?? null) : null,
+        title: isExtended ? params[1] : params[0],
+        message: isExtended ? params[2] : params[1],
+        type: isExtended ? (params[3] || 'system') : 'order',
+        channel: isExtended ? (params[4] || 'in_app') : 'in_app',
+        recipient: isExtended ? (params[5] || null) : null,
+        status: isExtended ? (params[6] || 'logged') : 'logged',
+        provider: isExtended ? (params[7] || 'internal') : 'internal',
+        preview_url: isExtended ? (params[8] || null) : null,
         is_read: false,
         created_at: new Date().toISOString()
       });

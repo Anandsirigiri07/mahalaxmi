@@ -1,6 +1,7 @@
 const bcrypt = require('bcryptjs');
 const { query, getConnection } = require('../config/db');
 const { generateToken, cookieOptions } = require('../config/jwt');
+const { sendWelcomeNotifications } = require('../services/notificationService');
 
 /**
  * Merge any guest session cart items into the logged-in user's cart
@@ -61,6 +62,7 @@ async function register(req, res) {
   try {
     const {
       full_name,
+      username,
       email,
       phone,
       password,
@@ -74,7 +76,7 @@ async function register(req, res) {
     if (!full_name || !email || !phone || !password) {
       return res.status(400).json({
         success: false,
-        message: 'Please provide full name, email, phone, and password.'
+        message: 'Please provide full name, username, email, phone, and password.'
       });
     }
 
@@ -83,6 +85,24 @@ async function register(req, res) {
       return res.status(400).json({
         success: false,
         message: 'Please enter a valid email address.'
+      });
+    }
+
+    const explicitUsername = username !== undefined && String(username).trim().length > 0;
+    let normalizedUsername = explicitUsername
+      ? String(username).trim().toLowerCase()
+      : String(normalizedEmail.split('@')[0] || 'member')
+          .replace(/[^a-z0-9._-]/g, '')
+          .slice(0, 22);
+
+    if (!explicitUsername && normalizedUsername.length < 3) {
+      normalizedUsername = `member_${Date.now().toString().slice(-5)}`;
+    }
+
+    if (!/^[a-z0-9._-]{3,30}$/.test(normalizedUsername)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Username must be 3-30 characters (letters, numbers, dot, underscore, or hyphen).'
       });
     }
 
@@ -102,6 +122,18 @@ async function register(req, res) {
       });
     }
 
+    // Check existing username
+    const existingUsername = await query('SELECT id FROM users WHERE username = ?', [normalizedUsername]);
+    if (existingUsername.length > 0) {
+      if (explicitUsername) {
+        return res.status(409).json({
+          success: false,
+          message: 'This username is already taken. Please choose another username.'
+        });
+      }
+      normalizedUsername = `${normalizedUsername.slice(0, 22)}_${Math.floor(100 + Math.random() * 900)}`;
+    }
+
     const salt = bcrypt.genSaltSync(10);
     const password_hash = bcrypt.hashSync(password, salt);
     const resolvedAccountType = account_type === 'wholesale' ? 'wholesale' : 'retail';
@@ -111,9 +143,9 @@ async function register(req, res) {
     await conn.beginTransaction();
 
     const [userResult] = await conn.execute(
-      `INSERT INTO users (full_name, email, phone, password_hash, role, account_type, is_active)
-       VALUES (?, ?, ?, ?, 'customer', ?, TRUE)`,
-      [full_name.trim(), normalizedEmail, String(phone).trim(), password_hash, resolvedAccountType]
+      `INSERT INTO users (full_name, username, email, phone, password_hash, role, account_type, is_active)
+       VALUES (?, ?, ?, ?, ?, 'customer', ?, TRUE)`,
+      [full_name.trim(), normalizedUsername, normalizedEmail, String(phone).trim(), password_hash, resolvedAccountType]
     );
 
     const userId = userResult.insertId;
@@ -130,7 +162,26 @@ async function register(req, res) {
 
     await mergeGuestCart(userId, req.headers['x-session-id']);
 
-    const token = generateToken({ id: userId, email: normalizedEmail, role: 'customer' });
+    const createdUser = {
+      id: userId,
+      full_name: full_name.trim(),
+      username: normalizedUsername,
+      email: normalizedEmail,
+      phone: String(phone).trim(),
+      role: 'customer',
+      account_type: resolvedAccountType,
+      shop_name: resolvedShopName,
+      gst_number: resolvedGstNumber,
+      verification_status: resolvedAccountType === 'wholesale' ? 'pending' : null
+    };
+
+    try {
+      await sendWelcomeNotifications(createdUser);
+    } catch (_) {
+      // Non-blocking notification dispatch
+    }
+
+    const token = generateToken({ id: userId, username: normalizedUsername, email: normalizedEmail, role: 'customer' });
     res.cookie('token', token, cookieOptions);
 
     return res.status(201).json({
@@ -139,17 +190,7 @@ async function register(req, res) {
         ? 'Wholesale account created successfully! Verification is pending Admin approval.'
         : 'Retail account created successfully!',
       token,
-      user: {
-        id: userId,
-        full_name: full_name.trim(),
-        email: normalizedEmail,
-        phone: String(phone).trim(),
-        role: 'customer',
-        account_type: resolvedAccountType,
-        shop_name: resolvedShopName,
-        gst_number: resolvedGstNumber,
-        verification_status: resolvedAccountType === 'wholesale' ? 'pending' : null
-      }
+      user: createdUser
     });
   } catch (error) {
     await conn.rollback();
@@ -168,28 +209,29 @@ async function register(req, res) {
  */
 async function login(req, res) {
   try {
-    const { email, password } = req.body;
+    const { identifier, username, email, password } = req.body;
+    const loginIdentifier = String(identifier || username || email || '').trim().toLowerCase();
 
-    if (!email || !password) {
+    if (!loginIdentifier || !password) {
       return res.status(400).json({
         success: false,
-        message: 'Please enter both email and password.'
+        message: 'Please enter both username/email and password.'
       });
     }
 
     const users = await query(
-      `SELECT u.id, u.full_name, u.email, u.phone, u.password_hash, u.role, u.account_type, u.is_active,
+      `SELECT u.id, u.full_name, u.username, u.email, u.phone, u.password_hash, u.role, u.account_type, u.is_active,
               cp.shop_name, cp.gst_number, cp.verification_status
        FROM users u
        LEFT JOIN customer_profiles cp ON u.id = cp.user_id
-       WHERE u.email = ?`,
-      [String(email).trim().toLowerCase()]
+       WHERE u.email = ? OR u.username = ?`,
+      [loginIdentifier, loginIdentifier]
     );
 
     if (users.length === 0) {
       return res.status(401).json({
         success: false,
-        message: 'Invalid email or password.'
+        message: 'Invalid username/email or password.'
       });
     }
 
@@ -206,13 +248,13 @@ async function login(req, res) {
     if (!isMatch) {
       return res.status(401).json({
         success: false,
-        message: 'Invalid email or password.'
+        message: 'Invalid username/email or password.'
       });
     }
 
     await mergeGuestCart(user.id, req.headers['x-session-id']);
 
-    const token = generateToken({ id: user.id, email: user.email, role: user.role });
+    const token = generateToken({ id: user.id, username: user.username || null, email: user.email, role: user.role });
     res.cookie('token', token, cookieOptions);
 
     return res.json({
@@ -222,6 +264,7 @@ async function login(req, res) {
       user: {
         id: user.id,
         full_name: user.full_name,
+        username: user.username || null,
         email: user.email,
         phone: user.phone,
         role: user.role,
@@ -410,7 +453,7 @@ async function updateProfile(req, res) {
     }
 
     const updatedUsers = await query(
-      `SELECT u.id, u.full_name, u.email, u.phone, u.role, u.account_type, u.is_active,
+      `SELECT u.id, u.full_name, u.username, u.email, u.phone, u.role, u.account_type, u.is_active,
               cp.shop_name, cp.gst_number, cp.verification_status
        FROM users u
        LEFT JOIN customer_profiles cp ON u.id = cp.user_id

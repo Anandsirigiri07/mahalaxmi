@@ -113,6 +113,23 @@ async function initDatabase() {
         console.log('✅ MySQL schema executed.');
       }
 
+      // Non-destructive column migrations for existing MySQL installations
+      const safeAlterStatements = [
+        `ALTER TABLE users ADD COLUMN IF NOT EXISTS username VARCHAR(60) NULL UNIQUE AFTER full_name`,
+        `ALTER TABLE notifications ADD COLUMN IF NOT EXISTS channel VARCHAR(30) DEFAULT 'in_app' AFTER type`,
+        `ALTER TABLE notifications ADD COLUMN IF NOT EXISTS recipient VARCHAR(191) NULL AFTER channel`,
+        `ALTER TABLE notifications ADD COLUMN IF NOT EXISTS status VARCHAR(40) DEFAULT 'logged' AFTER recipient`,
+        `ALTER TABLE notifications ADD COLUMN IF NOT EXISTS provider VARCHAR(80) NULL AFTER status`,
+        `ALTER TABLE notifications ADD COLUMN IF NOT EXISTS preview_url TEXT NULL AFTER provider`
+      ];
+      for (const stmt of safeAlterStatements) {
+        try {
+          await rawQuery(stmt);
+        } catch (_) {
+          // Older MySQL versions may not support ADD COLUMN IF NOT EXISTS
+        }
+      }
+
       if (fs.existsSync(seedPath)) {
         const seedSql = fs.readFileSync(seedPath, 'utf8');
         await rawQuery(seedSql);
@@ -148,5 +165,6 @@ module.exports = {
   initDatabase,
   ensureDbInitialized,
   isDbConnected: () => isConnected,
-  isUsingFallback: () => usingFallback
+  isUsingFallback: () => usingFallback,
+  isUsingEmbeddedDb: () => usingFallback
 };

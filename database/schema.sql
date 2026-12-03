@@ -11,6 +11,7 @@ SET FOREIGN_KEY_CHECKS = 0;
 CREATE TABLE IF NOT EXISTS users (
     id INT AUTO_INCREMENT PRIMARY KEY,
     full_name VARCHAR(150) NOT NULL,
+    username VARCHAR(60) NULL UNIQUE,
     email VARCHAR(191) NOT NULL UNIQUE,
     phone VARCHAR(20) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
@@ -19,6 +20,7 @@ CREATE TABLE IF NOT EXISTS users (
     is_active BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_user_username (username),
     INDEX idx_user_email (email),
     INDEX idx_user_phone (phone),
     INDEX idx_user_role (role)
@@ -294,13 +296,18 @@ CREATE TABLE IF NOT EXISTS business_settings (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 19. Notifications (Admin and Customer Alerts)
+-- 19. Notifications (Admin and Customer Alerts + Email/SMS Dispatch Log)
 CREATE TABLE IF NOT EXISTS notifications (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NULL, -- NULL = System/Admin broadcast
     title VARCHAR(200) NOT NULL,
     message TEXT NOT NULL,
-    type ENUM('order', 'inventory', 'customer', 'system') DEFAULT 'system',
+    type ENUM('order', 'inventory', 'customer', 'system', 'email', 'sms') DEFAULT 'system',
+    channel ENUM('in_app', 'email', 'sms', 'whatsapp') DEFAULT 'in_app',
+    recipient VARCHAR(191) NULL,
+    status VARCHAR(40) DEFAULT 'logged',
+    provider VARCHAR(80) NULL,
+    preview_url TEXT NULL,
     is_read BOOLEAN DEFAULT FALSE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_notification_user (user_id)

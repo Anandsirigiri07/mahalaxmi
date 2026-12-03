@@ -31,7 +31,7 @@ async function authenticateUser(req, res, next) {
 
     // Fetch user details from database
     const users = await query(
-      `SELECT u.id, u.full_name, u.email, u.phone, u.role, u.account_type, u.is_active,
+      `SELECT u.id, u.full_name, u.username, u.email, u.phone, u.role, u.account_type, u.is_active,
               cp.shop_name, cp.gst_number, cp.verification_status
        FROM users u
        LEFT JOIN customer_profiles cp ON u.id = cp.user_id
@@ -73,7 +73,7 @@ async function optionalAuth(req, res, next) {
       const decoded = verifyToken(token);
       if (decoded && decoded.id) {
         const users = await query(
-          `SELECT u.id, u.full_name, u.email, u.phone, u.role, u.account_type, u.is_active,
+          `SELECT u.id, u.full_name, u.username, u.email, u.phone, u.role, u.account_type, u.is_active,
                   cp.shop_name, cp.gst_number, cp.verification_status
            FROM users u
            LEFT JOIN customer_profiles cp ON u.id = cp.user_id

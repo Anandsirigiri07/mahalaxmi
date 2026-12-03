@@ -94,6 +94,8 @@ app.use('/api/orders', orderRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/ai', aiRoutes);
+const systemRoutes = require('./routes/system.routes');
+app.use('/api/system', systemRoutes);
 
 // 5. 404 Handler
 app.use((req, res) => {

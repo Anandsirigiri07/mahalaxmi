@@ -194,7 +194,12 @@ export default function AccountPage() {
                   </span>
                 )}
               </div>
-              <p className="text-xs text-ivory/70 mt-0.5">{user?.email}</p>
+              <p className="text-xs text-ivory/70 mt-0.5">
+                {user?.username && (
+                  <span className="font-mono text-gold-light mr-2">@{user.username}</span>
+                )}
+                {user?.email}
+              </p>
               {user?.phone && <p className="text-xs font-mono text-gold/80">{user.phone}</p>}
             </div>
           </div>
@@ -495,6 +500,16 @@ export default function AccountPage() {
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-[11px] text-ivory/70 uppercase tracking-wider block mb-1">Username (Login ID)</label>
+                <input
+                  type="text"
+                  disabled
+                  value={user?.username ? `@${user.username}` : (user?.email || '')}
+                  className="w-full bg-[#140308] border border-gold/25 rounded-xl px-3 py-2 text-xs sm:text-sm font-mono text-gold-light opacity-85"
+                />
+              </div>
+
               <div>
                 <label className="text-[11px] text-ivory/70 uppercase tracking-wider block mb-1">Full Name</label>
                 <input

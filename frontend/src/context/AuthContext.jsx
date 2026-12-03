@@ -110,31 +110,14 @@ export const AuthProvider = ({ children }) => {
     };
   }, []);
 
-  const login = async (email, password) => {
-    if (isSupabaseConfigured && supabase) {
-      try {
-        const data = await supabaseSignIn({ email, password });
-        if (data?.user) {
-          const mapped = {
-            id: data.user.id,
-            email: data.user.email,
-            full_name: data.user.user_metadata?.full_name || email.split('@')[0],
-            phone: data.user.user_metadata?.phone || '',
-            role: 'customer',
-            account_type: data.user.user_metadata?.business_name ? 'wholesale' : 'retail',
-            verification_status: data.user.user_metadata?.is_verified_wholesale ? 'approved' : 'pending'
-          };
-          setUser(mapped);
-          localStorage.setItem('mn_user', JSON.stringify(mapped));
-          return { success: true, user: mapped };
-        }
-      } catch (err) {
-        console.warn('Supabase sign-in fallback to backend API:', err.message);
-      }
-    }
-
+  const login = async (identifier, password) => {
+    const cleanIdentifier = String(identifier || '').trim();
     try {
-      const res = await api.post('/auth/login', { email, password });
+      const res = await api.post('/auth/login', {
+        identifier: cleanIdentifier,
+        email: cleanIdentifier,
+        password
+      });
       if (res.data.success) {
         const { token, user: loggedUser } = res.data;
         localStorage.setItem('mn_token', token);
@@ -144,6 +127,28 @@ export const AuthProvider = ({ children }) => {
       }
       throw new Error(res.data.message || 'Login failed.');
     } catch (apiErr) {
+      if (isSupabaseConfigured && supabase && cleanIdentifier.includes('@') && !apiErr.response) {
+        try {
+          const data = await supabaseSignIn({ email: cleanIdentifier, password });
+          if (data?.user) {
+            const mapped = {
+              id: data.user.id,
+              email: data.user.email,
+              username: data.user.user_metadata?.username || cleanIdentifier.split('@')[0],
+              full_name: data.user.user_metadata?.full_name || cleanIdentifier.split('@')[0],
+              phone: data.user.user_metadata?.phone || '',
+              role: 'customer',
+              account_type: data.user.user_metadata?.business_name ? 'wholesale' : 'retail',
+              verification_status: data.user.user_metadata?.is_verified_wholesale ? 'approved' : 'pending'
+            };
+            setUser(mapped);
+            localStorage.setItem('mn_user', JSON.stringify(mapped));
+            return { success: true, user: mapped };
+          }
+        } catch (sbErr) {
+          console.warn('Supabase fallback failed:', sbErr.message);
+        }
+      }
       const errMsg = apiErr.response?.data?.message || apiErr.message || 'Authentication failed. Please check your credentials.';
       throw new Error(errMsg);
     }
@@ -218,39 +223,6 @@ export const AuthProvider = ({ children }) => {
   };
 
   const register = async (userData) => {
-    if (isSupabaseConfigured && supabase) {
-      try {
-        const data = await supabaseSignUp({
-          email: userData.email,
-          password: userData.password,
-          full_name: userData.full_name,
-          phone: userData.phone,
-          role: 'customer',
-          business_name: userData.shop_name || userData.business_name || '',
-          gstin: userData.gst_number || userData.gstin || ''
-        });
-        if (data?.user) {
-          const isW = userData.account_type === 'wholesale';
-          const mapped = {
-            id: data.user.id,
-            email: userData.email,
-            full_name: userData.full_name,
-            phone: userData.phone,
-            role: 'customer',
-            account_type: isW ? 'wholesale' : 'retail',
-            verification_status: isW ? 'pending' : null,
-            shop_name: userData.shop_name || userData.business_name || '',
-            gst_number: userData.gst_number || userData.gstin || ''
-          };
-          setUser(mapped);
-          localStorage.setItem('mn_user', JSON.stringify(mapped));
-          return { success: true, user: mapped };
-        }
-      } catch (err) {
-        console.warn('Supabase sign-up error, trying local backend:', err.message);
-      }
-    }
-
     try {
       const res = await api.post('/auth/register', userData);
       if (res.data.success) {
@@ -258,12 +230,28 @@ export const AuthProvider = ({ children }) => {
         localStorage.setItem('mn_token', token);
         localStorage.setItem('mn_user', JSON.stringify(newUser));
         setUser(newUser);
+
+        if (isSupabaseConfigured && supabase && userData.email) {
+          try {
+            await supabaseSignUp({
+              email: userData.email,
+              password: userData.password,
+              full_name: userData.full_name,
+              phone: userData.phone,
+              role: 'customer',
+              business_name: userData.shop_name || userData.business_name || '',
+              gstin: userData.gst_number || userData.gstin || ''
+            });
+          } catch (_) {
+            // Optional secondary sync
+          }
+        }
         return res.data;
       }
       throw new Error(res.data.message || 'Registration failed.');
     } catch (apiErr) {
-      const msg = apiErr.response?.data?.message || apiErr.message || 'Registration failed.';
-      throw new Error(msg);
+      const errMsg = apiErr.response?.data?.message || apiErr.message || 'Registration failed. Please try again.';
+      throw new Error(errMsg);
     }
   };
 

@@ -1,4 +1,5 @@
 const { query, getConnection } = require('../config/db');
+const { sendOrderConfirmationNotifications } = require('../services/notificationService');
 
 function generateOrderNumber() {
   const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
@@ -336,6 +337,21 @@ async function placeOrder(req, res) {
     );
 
     await conn.commit();
+
+    try {
+      await sendOrderConfirmationNotifications({
+        user: req.user,
+        order: {
+          id: orderId,
+          order_number: orderNumber,
+          total_amount: totalAmount,
+          order_status: orderStatus,
+          payment_method
+        }
+      });
+    } catch (_) {
+      // Non-blocking confirmation alert
+    }
 
     return res.status(201).json({
       success: true,

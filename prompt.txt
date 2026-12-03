@@ -1,0 +1,84 @@
+# ==============================================================================
+# Mahalaxmi Novelties (ಮಹಾಲಕ್ಷ್ಮೀ ನಾವೆಲ್ಟೀಸ್) - Master Application Prompt
+# Live URL: https://mahalaxmi-novelties.vercel.app
+# ==============================================================================
+
+Build a full-stack, production-grade B2B + B2C Luxury Imitation Jewellery E-Commerce, Inventory Management, and AI Styling PWA for a real brick-and-mortar jewellery house:
+
+Store Name: Mahalaxmi Novelties (ಮಹಾಲಕ್ಷ್ಮೀ ನಾವೆಲ್ಟೀಸ್)
+Proprietor: Manoharsingh P. Rathore
+Address: Shop No. 8-713/13, Ground Floor, Sangam Talkies Complex, S.B. Temple Road, Kalaburagi - 585 101, Karnataka
+Tagline: Wholesale Dealers — No Sales Representative
+Phone: +91 94812 42188 | WhatsApp: +91 98800 42188
+
+--------------------------------------------------------------------------------
+1. TECH STACK & ARCHITECTURE (100% FREE-TIER / ZERO PAID LOCK-IN)
+--------------------------------------------------------------------------------
+- Frontend: React 18, Vite 6, Tailwind CSS, React Router v7, Lucide React, Recharts, vite-plugin-pwa (installable mobile/desktop PWA with manifest, service worker, and offline fallback), browser-image-compression (<200KB client-side photo compression), Axios, and optional Supabase JS OAuth for customer Google sign-in.
+- Backend: Node.js + Express.js REST API (`backend/src/server.js`) with serverless Vercel entry (`api/index.js` + `vercel.json`), JWT + HttpOnly Cookie auth, bcryptjs password hashing, Helmet, CORS, Morgan, and Multer local/tmp multipart image uploads.
+- Database: MySQL 8.0+ relational schema (`database/schema.sql`, `database/seed.sql`) using `mysql2/promise` with an automatic serverless-safe embedded JSON store fallback (`backend/src/config/embeddedDb.js`) when running on Vercel without an external DB host.
+- AI & Notification APIs: Google Gemini API (`gemini-2.5-flash` / `gemini-2.0-flash`) via `/api/ai/recommend` and `/api/ai/status` with a curated live-catalogue fallback; Transactional Email API (`Resend` / `SMTP` / `Nodemailer Ethereal`) and SMS Gateway API (`Fast2SMS` / `Twilio` / `WhatsApp Business API`) via `notificationService.js` + `/api/system/*`.
+
+--------------------------------------------------------------------------------
+2. VISUAL DESIGN & BRAND SYSTEM ("IMPERIAL WINE & CHAMPAGNE GOLD")
+--------------------------------------------------------------------------------
+- Theme Colors:
+  - Surface / Background: Deep Imperial Wine (`#280812`, `#1D050D`, `#2A0A14`, `#6B1E2E`)
+  - Primary Accent: Champagne Gold (`#D4AF6A`) & Light Gold (`#F0D9A0`)
+  - Text: Warm Ivory (`#FBF6EE`) and Rose Ivory (`#ffd9e0`), Charcoal Umber (`#26211E`) on gold buttons
+- Typography: EB Garamond / Cormorant Garamond / Cinzel for luxury serif headlines, Inter for pricing/SKU/UI tabular clarity, and Noto Sans Kannada for Kannada script.
+- Visual Craft: Frosted wine glassmorphism cards (`backdrop-filter: blur(16px)`), lotus/mandala background pattern, glowing gold halos, and 3D perspective showcase cards on the storefront.
+- Bilingual Support: Instant English / ಕನ್ನಡ (Kannada) toggle in the top navbar (`LanguageContext`).
+
+--------------------------------------------------------------------------------
+3. CORE BUSINESS LOGIC & FEATURES
+--------------------------------------------------------------------------------
+A. Strict Zero Mock Data Rule:
+- `database/seed.sql` seeds ONLY essential system metadata: the 6 core categories, 5 Kalaburagi local delivery PIN codes (`585101`–`585105`), and store settings (no dummy products, no fake orders, no seeded admin passwords).
+- Render clean, graceful empty states and ₹0 KPIs until real inventory is added.
+
+B. Six Core Jewellery Categories (Bilingual EN/KN):
+1. Matte & C.Z. Jewellery (`matte-cz-jewellery`)
+2. Patli Bangles (`patli-bangles`)
+3. Necklaces (`necklaces`)
+4. Roldgold & Guarantee Chains (`roldgold-guarantee-chains`)
+5. Agra Payal (`agra-payal`)
+6. Finger Rings & Lockets (`finger-rings-lockets`)
+
+C. Dual Public Pricing (B2C Retail + B2B Wholesale):
+- Every product card publicly displays both Retail Price and Wholesale Price along with Minimum Order Quantity (MOQ) and stock badge.
+- Buyers can switch between Retail Mode (1+ qty) and Wholesale Mode (enforces `qty >= MOQ` and verified wholesale buyer rules).
+
+D. Hybrid Manual + Automatic Inventory Engine:
+- Track `physical_stock`, `reserved_stock`, and `available_stock = physical_stock - reserved_stock` inside database transactions.
+- Automatic: Order placement reserves stock; order/payment confirmation deducts physical stock and clears reserved stock; cancellation releases reserved stock.
+- Manual: Admin can adjust/restock inventory, configure low-stock thresholds, and inspect full `inventory_transactions` audit logs.
+
+E. Zero-Fee Payments & Kalaburagi Local Delivery:
+- UPI QR Payment: Show store UPI QR code & exact payable amount, capture customer's 12-digit UPI UTR / Transaction ID as `pending_verification`, with 1-click Admin verification.
+- Cash on Delivery (COD): Enabled for Kalaburagi local delivery routes.
+- Local Delivery Validator: Validates PIN codes `585101` to `585105` with configurable fees and free shipping above ₹1,500.
+- Direct WhatsApp ordering links and Google Maps embed for Sangam Talkies Complex, Kalaburagi.
+
+F. AI Jewellery Stylist & Wholesale Advisor:
+- Modal (`AiStylistModal`) powered by Google Gemini (`backend/src/controllers/ai.controller.js`) that pairs jewellery with sarees (Kanjivaram, Ilkal, Banarasi, Paithani), recommends matching live SKUs with direct product links, and advises wholesale buyers on MOQs and margins.
+
+--------------------------------------------------------------------------------
+4. PAGES, ROUTES & SECURITY
+--------------------------------------------------------------------------------
+- Customer Routes: `/`, `/about` (Business Problem & Solution), `/catalogue`, `/product/:id`, `/database` (19 SQL Tables + Email/SMS/API Hub), `/cart`, `/checkout`, `/order-success/:id`, `/account`, `/login` (Username or Email + Password), `/register` (Username + Password DB Save), `/owner`.
+- Proprietor Admin Routes (`/admin/*`, guarded by `authenticateUser` + `requireAdmin`):
+  - `/admin/dashboard` (KPIs, Recharts sales area chart, inventory/shipment status)
+  - `/admin/sales`
+  - `/admin/orders` (status updates & UPI UTR payment verification)
+  - `/admin/inventory` (live stock control & transaction audit logs)
+  - `/admin/products` (multi-image upload with camera capture & compression, dual pricing, MOQ)
+  - `/admin/customers` (approve/reject wholesale jeweller accounts)
+  - `/admin/deliveries` (local Kalaburagi dispatch tracking)
+  - `/admin/settings` (store info, UPI QR upload, PIN code rules)
+- Single-Owner Security: Dedicated `/owner` gateway (`OwnerPortalPage`) with single-owner registration lock (`/api/auth/owner-status`, `/api/auth/owner-register`, `/api/auth/owner-login`) and zero hardcoded/auto-filled credentials.
+
+--------------------------------------------------------------------------------
+5. DATABASE SCHEMA (19 RELATIONAL TABLES)
+--------------------------------------------------------------------------------
+`users`, `customer_profiles`, `addresses`, `categories`, `products`, `product_images`, `product_variants`, `inventory`, `inventory_transactions`, `carts`, `cart_items`, `orders`, `order_items`, `payments`, `deliveries`, `returns`, `delivery_pincodes`, `business_settings`, `notifications`.

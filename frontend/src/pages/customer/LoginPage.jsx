@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Lock, Mail, ArrowRight, AlertCircle } from 'lucide-react';
+import { Lock, User, ArrowRight, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
 export default function LoginPage() {
@@ -8,7 +8,7 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -39,14 +39,14 @@ export default function LoginPage() {
     setSubmitting(true);
 
     try {
-      const res = await login(email, password);
+      const res = await login(identifier, password);
       if (res?.user?.role === 'admin') {
         navigate('/admin/dashboard');
       } else {
         navigate(from);
       }
     } catch (err) {
-      setError(err.message || 'Invalid email or password.');
+      setError(err.message || 'Invalid username/email or password.');
     } finally {
       setSubmitting(false);
     }
@@ -109,18 +109,18 @@ export default function LoginPage() {
         <form onSubmit={handleLogin} className="space-y-4">
           <div>
             <label className="block text-xs font-mono uppercase tracking-wider text-ivory/70 mb-1">
-              Email Address
+              Username or Email Address
             </label>
             <div className="relative">
               <input
-                type="email"
+                type="text"
                 required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@example.com"
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                placeholder="ramesh_jewels or name@example.com"
                 className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#1D050D] border border-gold/40 text-ivory text-xs sm:text-sm focus:border-gold focus:outline-none"
               />
-              <Mail className="w-4 h-4 text-gold absolute left-3 top-3" />
+              <User className="w-4 h-4 text-gold absolute left-3 top-3" />
             </div>
           </div>
 

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { User, Mail, Phone, Lock, Store, AlertCircle, ArrowRight } from 'lucide-react';
+import { User, AtSign, Mail, Phone, Lock, Store, AlertCircle, ArrowRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
 export default function RegisterPage() {
@@ -8,6 +8,7 @@ export default function RegisterPage() {
   const navigate = useNavigate();
 
   const [fullName, setFullName] = useState('');
+  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
@@ -48,6 +49,7 @@ export default function RegisterPage() {
     try {
       const payload = {
         full_name: fullName,
+        username: username.trim().toLowerCase(),
         email,
         phone,
         password,
@@ -155,6 +157,29 @@ export default function RegisterPage() {
               />
               <User className="w-4 h-4 text-gold absolute left-3 top-3" />
             </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-mono uppercase tracking-wider text-ivory/70 mb-1">
+              Username (For Login &amp; DB Account)
+            </label>
+            <div className="relative">
+              <input
+                type="text"
+                required
+                minLength={3}
+                maxLength={30}
+                pattern="[a-zA-Z0-9._-]{3,30}"
+                value={username}
+                onChange={(e) => setUsername(e.target.value.replace(/\s+/g, '').toLowerCase())}
+                placeholder="ramesh_jewels"
+                className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#1D050D] border border-gold/40 text-ivory text-xs sm:text-sm font-mono focus:border-gold focus:outline-none"
+              />
+              <AtSign className="w-4 h-4 text-gold absolute left-3 top-3" />
+            </div>
+            <p className="text-[10px] text-ivory/50 mt-1">
+              3–30 chars (letters, numbers, dot, underscore). Saved in database for username/password login.
+            </p>
           </div>
 
           <div>

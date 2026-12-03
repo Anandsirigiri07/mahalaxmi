@@ -43,3 +43,7 @@ desktop.ini
 *.sln
 *.sw?
 .vercel
+
+# Packaged archives & generated local reports
+*.zip
+Mahalaxmi_Novelties_Verification_Report.pdf

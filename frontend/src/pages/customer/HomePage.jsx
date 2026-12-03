@@ -808,6 +808,39 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* ==================== 6B. BUSINESS PROBLEM SOLVED & ARCHITECTURE HIGHLIGHT ==================== */}
+      <section className="py-4 px-4 max-w-5xl mx-auto">
+        <div className="rounded-3xl bg-gradient-to-br from-[#37141e]/95 to-[#1D050D]/95 border border-gold/30 p-5 sm:p-6 shadow-floating-card space-y-4">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-1.5 max-w-2xl">
+              <span className="inline-block font-mono text-[10px] uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-gold/15 border border-gold/40 text-gold-light">
+                Business Problem We Solve · Kalaburagi B2B &amp; Retail
+              </span>
+              <h3 className="font-serif text-lg sm:text-xl font-bold text-ivory">
+                Direct Distributor Storefront — Zero Middlemen, Zero Overselling
+              </h3>
+              <p className="text-xs text-ivory/75 leading-relaxed">
+                Replaces middleman commissions, paper billing registers, and manual WhatsApp UPI checks with transparent Retail &amp; GST Wholesale pricing, transactional SQL stock reservation, bilingual EN/ಕನ್ನಡ shopping, Email/SMS alerts, and a Gemini AI Stylist.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 shrink-0">
+              <Link
+                to="/about"
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-gold to-gold-light text-wine-950 font-bold text-xs uppercase tracking-wider shadow-floating-gold hover:scale-[1.02] transition"
+              >
+                Business Problem Analysis
+              </Link>
+              <Link
+                to="/database"
+                className="px-4 py-2 rounded-xl bg-wine-950 border border-gold/45 text-gold-light font-bold text-xs uppercase tracking-wider hover:bg-wine-900 transition"
+              >
+                19 DB Tables &amp; Email/SMS APIs
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* ==================== 7. FLOATING WHATSAPP LUXURY BUTTON ==================== */}
       <a 
         href="https://wa.me/919481242188?text=Hello%20Mahalaxmi%20Novelties%2C%20I%20would%20like%20to%20order%20jewellery%20from%20your%20catalogue." 

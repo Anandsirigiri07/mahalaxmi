@@ -22,6 +22,8 @@ import AccountPage from './pages/customer/AccountPage';
 import LoginPage from './pages/customer/LoginPage';
 import RegisterPage from './pages/customer/RegisterPage';
 import OwnerPortalPage from './pages/customer/OwnerPortalPage';
+import AboutPage from './pages/customer/AboutPage';
+import DatabaseExplorerPage from './pages/customer/DatabaseExplorerPage';
 
 // Admin Pages
 import AdminLayout from './pages/admin/AdminLayout';
@@ -76,6 +78,8 @@ export default function App() {
                 } />
                 <Route path="/login" element={<CustomerLayout><LoginPage /></CustomerLayout>} />
                 <Route path="/register" element={<CustomerLayout><RegisterPage /></CustomerLayout>} />
+                <Route path="/about" element={<CustomerLayout><AboutPage /></CustomerLayout>} />
+                <Route path="/database" element={<CustomerLayout><DatabaseExplorerPage /></CustomerLayout>} />
                 <Route path="/owner" element={<CustomerLayout><OwnerPortalPage /></CustomerLayout>} />
 
                 {/* Admin Portal (Protected by Admin Middleware) */}

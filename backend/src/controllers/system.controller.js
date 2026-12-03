@@ -112,7 +112,7 @@ async function getIntegrations(req, res) {
       { method: 'POST', path: '/api/cart/add', description: 'Add items to persistent MySQL/embedded cart' },
       { method: 'POST', path: '/api/orders', description: 'Checkout with transactional inventory lock & Email/SMS alert' },
       { method: 'GET', path: '/api/settings/pincodes/check', description: 'Validate Kalaburagi hyperlocal delivery PIN codes' },
-      { method: 'POST', path: '/api/ai/recommend', description: 'Google Gemini 2.5 Flash AI Jewellery Stylist recommendation' },
+      { method: 'POST', path: '/api/ai/stylist', description: 'Google Gemini 2.5 Flash AI Jewellery Stylist recommendation' },
       { method: 'GET', path: '/api/system/database', description: 'Inspect all 19 SQL CREATE TABLE schemas & live table rows' },
       { method: 'GET', path: '/api/system/integrations', description: 'Inspect live Email, SMS, AI, and WhatsApp API status' },
       { method: 'POST', path: '/api/system/test-notification', description: 'Dispatch live test Email / SMS notification and log row' }

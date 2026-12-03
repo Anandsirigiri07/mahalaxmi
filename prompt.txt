@@ -17,7 +17,7 @@ Phone: +91 94812 42188 | WhatsApp: +91 98800 42188
 - Frontend: React 18, Vite 6, Tailwind CSS, React Router v7, Lucide React, Recharts, vite-plugin-pwa (installable mobile/desktop PWA with manifest, service worker, and offline fallback), browser-image-compression (<200KB client-side photo compression), Axios, and optional Supabase JS OAuth for customer Google sign-in.
 - Backend: Node.js + Express.js REST API (`backend/src/server.js`) with serverless Vercel entry (`api/index.js` + `vercel.json`), JWT + HttpOnly Cookie auth, bcryptjs password hashing, Helmet, CORS, Morgan, and Multer local/tmp multipart image uploads.
 - Database: MySQL 8.0+ relational schema (`database/schema.sql`, `database/seed.sql`) using `mysql2/promise` with an automatic serverless-safe embedded JSON store fallback (`backend/src/config/embeddedDb.js`) when running on Vercel without an external DB host.
-- AI & Notification APIs: Google Gemini API (`gemini-2.5-flash` / `gemini-2.0-flash`) via `/api/ai/recommend` and `/api/ai/status` with a curated live-catalogue fallback; Transactional Email API (`Resend` / `SMTP` / `Nodemailer Ethereal`) and SMS Gateway API (`Fast2SMS` / `Twilio` / `WhatsApp Business API`) via `notificationService.js` + `/api/system/*`.
+- AI & Notification APIs: Google Gemini API (`gemini-2.5-flash` / `gemini-2.0-flash`) via `/api/ai/stylist` and `/api/ai/status` with a curated live-catalogue fallback; Transactional Email API (`Resend` / `SMTP` / `Nodemailer Ethereal`) and SMS Gateway API (`Fast2SMS` / `Twilio` / `WhatsApp Business API`) via `notificationService.js` + `/api/system/*`.
 
 --------------------------------------------------------------------------------
 2. VISUAL DESIGN & BRAND SYSTEM ("IMPERIAL WINE & CHAMPAGNE GOLD")

@@ -43,11 +43,11 @@ export default function Navbar() {
               <span className="font-serif text-gold-light font-bold text-xs sm:text-sm tracking-wider">MN</span>
             </div>
             <div className="min-w-0">
-              <div className="font-serif text-sm sm:text-xl font-bold tracking-wide text-ivory group-hover:text-gold-light transition gold-text-glow leading-tight truncate">
+              <div className="font-serif text-[13px] sm:text-xl font-bold tracking-wide text-ivory group-hover:text-gold-light transition gold-text-glow leading-tight">
                 {lang === 'kn' ? 'ಮಹಾಲಕ್ಷ್ಮೀ ನಾವೆಲ್ಟೀಸ್' : 'MAHALAXMI NOVELTIES'}
               </div>
               <p className="text-[9px] sm:text-[10px] font-sans text-gold/80 tracking-wider sm:tracking-widest uppercase font-medium truncate">
-                Wholesale &amp; Retail Jewellery · Kalaburagi
+                Wholesale &amp; Retail · Kalaburagi
               </p>
             </div>
           </Link>
@@ -97,11 +97,11 @@ export default function Navbar() {
           </nav>
 
           {/* Right Action Icons */}
-          <div className="flex items-center space-x-2 sm:space-x-3">
+          <div className="flex items-center space-x-1.5 sm:space-x-3 shrink-0">
             {/* Mobile quick links to About (Problem) & Database Explorer */}
             <Link
               to="/about"
-              className={`md:hidden w-8 h-8 rounded-full border flex items-center justify-center transition ${
+              className={`md:hidden w-7 h-7 rounded-full border flex items-center justify-center transition ${
                 isActive('/about')
                   ? 'bg-gold text-wine-950 border-gold'
                   : 'bg-wine-900/60 border-gold/40 text-gold-light'
@@ -113,7 +113,7 @@ export default function Navbar() {
             </Link>
             <Link
               to="/database"
-              className={`md:hidden w-8 h-8 rounded-full border flex items-center justify-center transition ${
+              className={`md:hidden w-7 h-7 rounded-full border flex items-center justify-center transition ${
                 isActive('/database')
                   ? 'bg-gold text-wine-950 border-gold'
                   : 'bg-wine-900/60 border-gold/40 text-gold-light'
@@ -123,16 +123,6 @@ export default function Navbar() {
             >
               <Database className="w-3.5 h-3.5" />
             </Link>
-            {/* AI Stylist mobile button */}
-            <button
-              onClick={() => setAiModalOpen(true)}
-              className="md:hidden relative w-8 h-8 rounded-full bg-wine-900/60 border border-gold/40 flex items-center justify-center text-gold-light shadow-md active:scale-95 transition"
-              aria-label="AI Stylist"
-              title="AI Jewellery Stylist"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-gold-light" />
-              <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-gold animate-ping"></span>
-            </button>
 
             {isInstallable && (
               <button
@@ -146,7 +136,7 @@ export default function Navbar() {
             {/* Language Switcher */}
             <button
               onClick={toggleLanguage}
-              className="flex items-center space-x-1 px-2.5 py-1 rounded-full bg-black/40 border border-gold/30 text-gold-light text-[11px] font-medium hover:border-gold transition shrink-0"
+              className="flex items-center space-x-1 px-2 sm:px-2.5 py-1 rounded-full bg-black/40 border border-gold/30 text-gold-light text-[10px] sm:text-[11px] font-medium hover:border-gold transition shrink-0"
               title="Toggle English / Kannada"
             >
               <Globe className="w-3 h-3 text-gold" />

@@ -189,7 +189,7 @@ export default function RegisterPage() {
                 required
                 minLength={3}
                 maxLength={30}
-                pattern="[a-zA-Z0-9._-]{3,30}"
+                pattern="[a-zA-Z0-9._\-]{3,30}"
                 value={username}
                 onChange={(e) => setUsername(e.target.value.replace(/\s+/g, '').toLowerCase())}
                 placeholder="ramesh_jewels"

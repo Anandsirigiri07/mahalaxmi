@@ -15,7 +15,7 @@ import { useAuth } from '../../context/AuthContext';
 import api from '../../services/api';
 
 export default function CartPage() {
-  const { cart, updateQuantity, removeItem, clearCart, switchCartMode } = useCart();
+  const { cart, updateQuantity, removeItem, clearCart, switchCartMode, updatingItems } = useCart();
   const { isWholesaleApproved, isAdmin } = useAuth();
   const navigate = useNavigate();
 
@@ -222,8 +222,10 @@ export default function CartPage() {
                         {item.name_en || item.name}
                       </h3>
                       <button
+                        type="button"
+                        disabled={Boolean(updatingItems?.[String(itemId)])}
                         onClick={() => removeItem(itemId)}
-                        className="text-outline hover:text-red-400 p-1 transition"
+                        className="text-outline hover:text-red-400 p-1 transition disabled:opacity-40"
                         aria-label="Remove item"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -255,6 +257,8 @@ export default function CartPage() {
 
                     <div className="flex items-center bg-black/50 border border-gold/30 rounded-lg shadow-inner">
                       <button
+                        type="button"
+                        disabled={Boolean(updatingItems?.[String(itemId)])}
                         onClick={() => {
                           if (isWholesaleItem && item.quantity <= moq) {
                             removeItem(itemId);
@@ -262,7 +266,7 @@ export default function CartPage() {
                             handleUpdateQty(itemId, item.quantity - 1);
                           }
                         }}
-                        className="w-7 h-7 flex items-center justify-center text-gold-light hover:text-gold active:scale-90 transition font-bold"
+                        className="w-7 h-7 flex items-center justify-center text-gold-light hover:text-gold active:scale-90 transition font-bold disabled:opacity-40 disabled:cursor-wait"
                         aria-label="Decrease quantity"
                       >
                         <Minus className="w-3.5 h-3.5" />
@@ -271,8 +275,10 @@ export default function CartPage() {
                         {item.quantity}
                       </span>
                       <button
+                        type="button"
+                        disabled={Boolean(updatingItems?.[String(itemId)])}
                         onClick={() => handleUpdateQty(itemId, item.quantity + 1)}
-                        className="w-7 h-7 flex items-center justify-center text-gold-light hover:text-gold active:scale-90 transition font-bold"
+                        className="w-7 h-7 flex items-center justify-center text-gold-light hover:text-gold active:scale-90 transition font-bold disabled:opacity-40 disabled:cursor-wait"
                         aria-label="Increase quantity"
                       >
                         <Plus className="w-3.5 h-3.5" />

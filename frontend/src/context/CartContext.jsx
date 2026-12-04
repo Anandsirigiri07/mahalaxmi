@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import api from '../services/api';
 import { useAuth } from './AuthContext';
 
@@ -60,6 +60,8 @@ export const CartProvider = ({ children }) => {
   const { user, isWholesaleApproved, isAdmin } = useAuth();
   const [cart, setCart] = useState(readStoredCart);
   const [loading, setLoading] = useState(false);
+  const [updatingItems, setUpdatingItems] = useState({});
+  const inFlightItemsRef = useRef(new Set());
   const [orderMode, setOrderMode] = useState(() => {
     return readStoredCart().cart_type || 'retail';
   });
@@ -173,60 +175,91 @@ export const CartProvider = ({ children }) => {
     if (quantity <= 0) {
       return removeItem(cartItemId);
     }
-
-    try {
-      const res = await api.put(`/cart/item/${cartItemId}`, { quantity });
-      if (res.data.success) {
-        await fetchCart();
-        return { success: true };
-      }
-      return { success: false, message: res.data.message || 'Unable to update cart.' };
-    } catch (err) {
-      if (err.response?.data?.message) {
-        return { success: false, message: err.response.data.message };
-      }
+    const lockKey = String(cartItemId);
+    if (inFlightItemsRef.current.has(lockKey)) {
+      return { success: true };
     }
 
-    setCart(prev => {
-      const updatedItems = prev.items.map(item => {
-        if ((item.cart_item_id || item.id) === cartItemId) {
-          return normalizeCartItem({
-            ...item,
-            quantity,
-            line_total: quantity * item.unit_price
-          });
+    inFlightItemsRef.current.add(lockKey);
+    setUpdatingItems(prev => ({ ...prev, [lockKey]: true }));
+    try {
+      try {
+        const res = await api.put(`/cart/item/${cartItemId}`, { quantity });
+        if (res.data.success) {
+          await fetchCart();
+          return { success: true };
         }
-        return item;
-      });
-      const item_count = updatedItems.reduce((acc, curr) => acc + curr.quantity, 0);
-      const subtotal = updatedItems.reduce((acc, curr) => acc + curr.line_total, 0);
-      return { ...prev, items: updatedItems, item_count, subtotal };
-    });
+        return { success: false, message: res.data.message || 'Unable to update cart.' };
+      } catch (err) {
+        if (err.response?.data?.message) {
+          return { success: false, message: err.response.data.message };
+        }
+      }
 
-    return { success: true };
+      setCart(prev => {
+        const updatedItems = prev.items.map(item => {
+          if ((item.cart_item_id || item.id) === cartItemId) {
+            return normalizeCartItem({
+              ...item,
+              quantity,
+              line_total: quantity * item.unit_price
+            });
+          }
+          return item;
+        });
+        const item_count = updatedItems.reduce((acc, curr) => acc + curr.quantity, 0);
+        const subtotal = updatedItems.reduce((acc, curr) => acc + curr.line_total, 0);
+        return { ...prev, items: updatedItems, item_count, subtotal };
+      });
+
+      return { success: true };
+    } finally {
+      inFlightItemsRef.current.delete(lockKey);
+      setUpdatingItems(prev => {
+        const next = { ...prev };
+        delete next[lockKey];
+        return next;
+      });
+    }
   };
 
   const removeItem = async (cartItemId) => {
-    try {
-      const res = await api.delete(`/cart/item/${cartItemId}`);
-      if (res.data.success) {
-        await fetchCart();
-        return { success: true };
-      }
-    } catch (err) {
-      if (err.response?.data?.message) {
-        return { success: false, message: err.response.data.message };
-      }
+    const lockKey = String(cartItemId);
+    if (inFlightItemsRef.current.has(lockKey)) {
+      return { success: true };
     }
 
-    setCart(prev => {
-      const updatedItems = prev.items.filter(item => (item.cart_item_id || item.id) !== cartItemId);
-      const item_count = updatedItems.reduce((acc, curr) => acc + curr.quantity, 0);
-      const subtotal = updatedItems.reduce((acc, curr) => acc + curr.line_total, 0);
-      return { ...prev, items: updatedItems, item_count, subtotal };
-    });
+    inFlightItemsRef.current.add(lockKey);
+    setUpdatingItems(prev => ({ ...prev, [lockKey]: true }));
+    try {
+      try {
+        const res = await api.delete(`/cart/item/${cartItemId}`);
+        if (res.data.success) {
+          await fetchCart();
+          return { success: true };
+        }
+      } catch (err) {
+        if (err.response?.data?.message) {
+          return { success: false, message: err.response.data.message };
+        }
+      }
 
-    return { success: true };
+      setCart(prev => {
+        const updatedItems = prev.items.filter(item => (item.cart_item_id || item.id) !== cartItemId);
+        const item_count = updatedItems.reduce((acc, curr) => acc + curr.quantity, 0);
+        const subtotal = updatedItems.reduce((acc, curr) => acc + curr.line_total, 0);
+        return { ...prev, items: updatedItems, item_count, subtotal };
+      });
+
+      return { success: true };
+    } finally {
+      inFlightItemsRef.current.delete(lockKey);
+      setUpdatingItems(prev => {
+        const next = { ...prev };
+        delete next[lockKey];
+        return next;
+      });
+    }
   };
 
   const switchCartMode = async (mode) => {
@@ -265,6 +298,7 @@ export const CartProvider = ({ children }) => {
     <CartContext.Provider value={{
       cart,
       loading,
+      updatingItems,
       orderMode,
       setOrderMode,
       fetchCart,

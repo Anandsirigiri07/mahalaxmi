@@ -602,12 +602,9 @@ async function cancelOrder(req, res) {
 
     await conn.commit();
 
-    recordMetric('orders.created', 1, {
-      payment_method: sanitizeMetricTag(payment_method),
-      order_type: sanitizeMetricTag(orderType)
-    });
-    recordMetric('orders.duration_ms', Date.now() - startedAt, {
-      payment_method: sanitizeMetricTag(payment_method)
+    recordMetric('orders.cancelled', 1, {
+      payment_method: sanitizeMetricTag(order.payment_method),
+      order_type: sanitizeMetricTag(order.order_type)
     });
 
     return res.json({

@@ -405,6 +405,37 @@ async function getConnection() {
   return embeddedDb.createEmbeddedConnection();
 }
 
+async function ensureConfiguredOwnerFromEnv() {
+  const ownerEmail = String(process.env.OWNER_EMAIL || '').trim().toLowerCase();
+  const ownerHashEnv = String(process.env.OWNER_PASSWORD_HASH || '').trim();
+  const ownerPassEnv = String(process.env.OWNER_PASSWORD || '').trim();
+  if (!ownerEmail || (!ownerHashEnv && !ownerPassEnv)) return;
+
+  try {
+    const existing = await query('SELECT id, role FROM users WHERE LOWER(email) = ?', [ownerEmail]);
+    const bcrypt = require('bcryptjs');
+    const hash = ownerHashEnv || bcrypt.hashSync(ownerPassEnv, 10);
+    if (existing && existing.length > 0) {
+      if (existing[0].role !== 'admin') {
+        await query(
+          "UPDATE users SET role = 'admin', password_hash = ?, is_active = TRUE WHERE id = ?",
+          [hash, existing[0].id]
+        );
+      }
+    } else {
+      const ownerName = String(process.env.OWNER_NAME || 'Manoharsingh P. Rathore').trim();
+      const ownerPhone = String(process.env.OWNER_PHONE || '9481242188').trim();
+      await query(
+        `INSERT INTO users (full_name, username, email, phone, password_hash, role, account_type, is_active)
+         VALUES (?, ?, ?, ?, ?, 'admin', 'wholesale', TRUE)`,
+        [ownerName, 'proprietor', ownerEmail, ownerPhone, hash]
+      );
+    }
+  } catch (ownerErr) {
+    console.warn('Owner env sync notice:', ownerErr.message);
+  }
+}
+
 /**
  * Initialize Database once (safe for both standalone server and Vercel serverless functions)
  */
@@ -429,6 +460,7 @@ async function initDatabase(options = {}) {
         isConnected = true;
         usingFallback = false;
         console.log('🟢 Connected to Neon PostgreSQL (Lakebase Postgres) via DATABASE_URL.');
+        await ensureConfiguredOwnerFromEnv();
         return true;
       } catch (pgErr) {
         console.warn('⚠️ Neon PostgreSQL connection failed, checking fallbacks:', pgErr.message);

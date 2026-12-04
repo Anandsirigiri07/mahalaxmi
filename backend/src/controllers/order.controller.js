@@ -570,9 +570,13 @@ async function cancelOrder(req, res) {
       }
     }
 
+    const cancelNote = [order.notes || '', `[Cancelled: ${reason || 'User cancelled'}]`]
+      .filter(Boolean)
+      .join(' ');
+
     await conn.execute(
-      `UPDATE orders SET order_status = 'cancelled', notes = CONCAT(COALESCE(notes, ''), ' [Cancelled: ', ?, ']') WHERE id = ?`,
-      [reason || 'User cancelled', id]
+      `UPDATE orders SET order_status = 'cancelled', notes = ? WHERE id = ?`,
+      [cancelNote, id]
     );
 
     await conn.execute(

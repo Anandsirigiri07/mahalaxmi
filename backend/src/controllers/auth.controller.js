@@ -615,6 +615,7 @@ async function syncExternalUserToDatabase(req, res, {
   );
 
   let dbUser;
+  let isNewUser = false;
   if (existing && existing.length > 0) {
     dbUser = existing[0];
     if (!dbUser.is_active) {
@@ -624,6 +625,7 @@ async function syncExternalUserToDatabase(req, res, {
       });
     }
   } else {
+    isNewUser = true;
     const cleanName = String(fullName || verifiedEmail.split('@')[0]).trim();
     let cleanUsername = String(preferredUsername || verifiedEmail.split('@')[0])
       .toLowerCase()
@@ -671,7 +673,14 @@ async function syncExternalUserToDatabase(req, res, {
 
   let emailNotification = null;
   try {
-    emailNotification = await sendLoginWelcomeEmail(dbUser);
+    if (isNewUser) {
+      const results = await sendWelcomeNotifications(dbUser);
+      if (results?.[0]?.status === 'fulfilled') {
+        emailNotification = results[0].value;
+      }
+    } else {
+      emailNotification = await sendLoginWelcomeEmail(dbUser);
+    }
   } catch (_) {}
 
   const token = generateToken({ id: dbUser.id, username: dbUser.username || null, email: dbUser.email, role: dbUser.role });

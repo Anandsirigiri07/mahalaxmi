@@ -58,6 +58,41 @@ async function logNotification({
   }
 }
 
+function getSmtpConfig() {
+  const smtpHost = (process.env.SMTP_HOST || '').trim();
+  const smtpUser = (process.env.SMTP_USER || '').trim();
+  const smtpPass = (process.env.SMTP_PASS || '').trim();
+
+  if (smtpHost && smtpUser && smtpPass) {
+    const port = parseInt(process.env.SMTP_PORT || '587', 10);
+    const secure = String(process.env.SMTP_SECURE || '').toLowerCase() === 'true' || port === 465;
+    const normalizedPass = smtpHost.includes('gmail.com') ? smtpPass.replace(/\s+/g, '') : smtpPass;
+    return {
+      host: smtpHost,
+      port,
+      secure,
+      user: smtpUser,
+      pass: normalizedPass,
+      label: smtpHost.includes('gmail.com') ? 'Gmail SMTP' : `SMTP (${smtpHost})`
+    };
+  }
+
+  const gmailUser = (process.env.GMAIL_USER || '').trim();
+  const gmailAppPass = (process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '').trim();
+  if (gmailUser && gmailAppPass) {
+    return {
+      host: 'smtp.gmail.com',
+      port: 465,
+      secure: true,
+      user: gmailUser,
+      pass: gmailAppPass,
+      label: 'Gmail SMTP'
+    };
+  }
+
+  return null;
+}
+
 async function sendEmailNotification({
   to,
   subject,
@@ -65,17 +100,18 @@ async function sendEmailNotification({
   html,
   userId = null,
   type = 'email',
-  useExternalPreview = true
+  useExternalPreview = false
 }) {
   const recipient = String(to || '').trim();
   if (!recipient) {
     return { success: false, channel: 'email', status: 'skipped', message: 'No recipient email.' };
   }
 
-  let provider = 'Nodemailer Sandbox';
-  let status = 'sandbox_dispatched';
+  let provider = 'Email Not Configured';
+  let status = 'not_configured';
   let messageId = `mn-mail-${Date.now()}`;
   let previewUrl = null;
+  const smtpConfig = getSmtpConfig();
 
   try {
     // 0. Supabase Edge Function Email Integration (if configured via SUPABASE_EMAIL_FUNCTION_URL)
@@ -154,37 +190,40 @@ async function sendEmailNotification({
         status = 'sent';
         messageId = data.id || messageId;
       } else {
-        provider = 'Resend REST API (Fallback Logged)';
-        status = 'sandbox_dispatched';
+        const errBody = await resp.text().catch(() => '');
+        console.warn(`Resend API error (${resp.status}):`, errBody.slice(0, 160));
+        provider = 'Resend REST API (Delivery Failed)';
+        status = 'failed';
       }
     }
-    // 2. Custom SMTP via Nodemailer (Gmail / Business SMTP)
-    else if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
+    // 2. Gmail / Custom SMTP via Nodemailer
+    else if (smtpConfig) {
       const transporter = nodemailer.createTransport({
-        host: process.env.SMTP_HOST,
-        port: parseInt(process.env.SMTP_PORT || '587', 10),
-        secure: String(process.env.SMTP_SECURE || '').toLowerCase() === 'true' || Number(process.env.SMTP_PORT) === 465,
+        host: smtpConfig.host,
+        port: smtpConfig.port,
+        secure: smtpConfig.secure,
         auth: {
-          user: process.env.SMTP_USER,
-          pass: process.env.SMTP_PASS
+          user: smtpConfig.user,
+          pass: smtpConfig.pass
         },
-        connectionTimeout: 4500,
-        greetingTimeout: 4500
+        connectionTimeout: 8000,
+        greetingTimeout: 8000,
+        socketTimeout: 10000
       });
 
       const info = await transporter.sendMail({
-        from: process.env.EMAIL_FROM || `"Mahalaxmi Novelties" <${process.env.SMTP_USER}>`,
+        from: process.env.EMAIL_FROM || `"Mahalaxmi Novelties" <${smtpConfig.user}>`,
         to: recipient,
         subject,
         text,
         html: html || `<p>${String(text || '').replace(/\n/g, '<br/>')}</p>`
       });
-      provider = `SMTP (${process.env.SMTP_HOST})`;
+      provider = smtpConfig.label;
       status = 'sent';
       messageId = info.messageId || messageId;
     }
-    // 3. Nodemailer Ethereal Test SMTP Relay (live preview URL, zero-config)
-    else if (useExternalPreview) {
+    // 3. Optional Ethereal preview only when explicitly opted in via ENABLE_ETHEREAL_PREVIEW=true
+    else if (useExternalPreview && process.env.ENABLE_ETHEREAL_PREVIEW === 'true') {
       if (!cachedEtherealAccount) {
         cachedEtherealAccount = await Promise.race([
           nodemailer.createTestAccount(),
@@ -218,8 +257,9 @@ async function sendEmailNotification({
       previewUrl = nodemailer.getTestMessageUrl(info) || null;
     }
   } catch (err) {
-    provider = 'Nodemailer Sandbox (Recorded Locally)';
-    status = 'sandbox_dispatched';
+    console.warn('Email delivery warning:', err.message);
+    provider = smtpConfig ? `${smtpConfig.label} (Failed)` : 'Email Delivery Failed';
+    status = 'failed';
     previewUrl = null;
   }
 
@@ -458,14 +498,41 @@ async function sendLoginWelcomeEmail(user) {
 
 async function sendOrderConfirmationNotifications({ user, order }) {
   if (!user || !order) return [];
-  const emailMsg = `Namaskara ${user.full_name},\n\nThank you for your order #${order.order_number} at Mahalaxmi Novelties.\nTotal Amount: ₹${Number(order.total_amount || 0).toFixed(2)}\nPayment Mode: ${order.payment_method === 'upi_qr' ? 'UPI QR Payment' : 'Cash on Delivery'}\nStatus: ${order.order_status}\n\nThank you for shopping with us!`;
-  const smsMsg = `Mahalaxmi Novelties: Order #${order.order_number} for Rs.${Number(order.total_amount || 0).toFixed(2)} confirmed (${order.payment_method === 'upi_qr' ? 'UPI QR' : 'COD'}). Delivery tracking available in My Account.`;
+  const storeUrl = (process.env.CLIENT_URL || 'https://mahalaxmi-novelties.vercel.app').replace(/\/$/, '');
+  const paymentLabel = order.payment_method === 'upi_qr' ? 'UPI QR Payment' : 'Cash on Delivery';
+  const totalFormatted = Number(order.total_amount || 0).toFixed(2);
+  const emailMsg = `Namaskara ${user.full_name},\n\nThank you for your order #${order.order_number} at Mahalaxmi Novelties.\nTotal Amount: ₹${totalFormatted}\nPayment Mode: ${paymentLabel}\nStatus: ${order.order_status}\n\nTrack your order in My Account: ${storeUrl}/account\n\nThank you for shopping with us!`;
+  const orderHtml = `
+  <div style="font-family:Georgia,serif;background:#1D050D;color:#FBF6EE;padding:28px;border-radius:16px;border:1px solid #D4AF6A;max-width:600px;margin:auto;">
+    <p style="margin:0;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#D4AF6A;">Mahalaxmi Novelties · Kalaburagi</p>
+    <h1 style="margin:8px 0 16px 0;font-size:22px;color:#F0D9A0;">Order Confirmed: #${order.order_number}</h1>
+    <p style="font-family:Arial,sans-serif;font-size:14px;line-height:1.6;color:#FBF6EE;">
+      Namaskara <strong>${user.full_name}</strong>,<br/>
+      Thank you for placing your order with Mahalaxmi Novelties.
+    </p>
+    <div style="background:#2E0B16;border:1px solid rgba(212,175,106,0.35);border-radius:12px;padding:16px;margin:18px 0;font-family:Arial,sans-serif;font-size:13px;line-height:1.8;">
+      <div><strong>Order Number:</strong> ${order.order_number}</div>
+      <div><strong>Total Amount:</strong> ₹${totalFormatted}</div>
+      <div><strong>Payment Mode:</strong> ${paymentLabel}</div>
+      <div><strong>Status:</strong> ${order.order_status}</div>
+    </div>
+    <p style="text-align:center;margin:20px 0;">
+      <a href="${storeUrl}/account" style="display:inline-block;background:#D4AF6A;color:#1D050D;padding:12px 24px;border-radius:10px;font-family:Arial,sans-serif;font-weight:bold;font-size:13px;text-decoration:none;">
+        View Order Status →
+      </a>
+    </p>
+    <p style="font-family:Arial,sans-serif;font-size:11px;color:rgba(251,246,238,0.65);border-top:1px solid rgba(212,175,106,0.2);padding-top:12px;margin:0;">
+      Sangam Talkies Complex, S.B. Temple Road, Kalaburagi - 585 101 · WhatsApp: +91 98800 42188
+    </p>
+  </div>`;
+  const smsMsg = `Mahalaxmi Novelties: Order #${order.order_number} for Rs.${totalFormatted} confirmed (${order.payment_method === 'upi_qr' ? 'UPI QR' : 'COD'}). Delivery tracking available in My Account.`;
 
   return Promise.allSettled([
     sendEmailNotification({
       to: user.email,
       subject: `Order Confirmed: #${order.order_number} — Mahalaxmi Novelties`,
       text: emailMsg,
+      html: orderHtml,
       userId: user.id,
       type: 'email',
       useExternalPreview: false
@@ -482,7 +549,8 @@ async function sendOrderConfirmationNotifications({ user, order }) {
 function getIntegrationStatus() {
   const hasSupaFn = Boolean(process.env.SUPABASE_EMAIL_FUNCTION_URL);
   const hasResend = Boolean(process.env.RESEND_API_KEY);
-  const hasSmtp = Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+  const smtpConfig = getSmtpConfig();
+  const hasSmtp = Boolean(smtpConfig);
   const hasFast2Sms = Boolean(process.env.FAST2SMS_API_KEY);
   const hasTwilio = Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER);
   const hasGemini = Boolean(process.env.GEMINI_API_KEY);
@@ -508,10 +576,10 @@ function getIntegrationStatus() {
         : hasResend
           ? 'Resend REST API'
           : hasSmtp
-            ? `Nodemailer SMTP (${process.env.SMTP_HOST})`
-            : 'Nodemailer + Ethereal Test SMTP Relay',
-      mode: hasSupaFn || hasResend || hasSmtp ? 'production' : 'sandbox_live_relay',
-      status: 'active'
+            ? `Nodemailer (${smtpConfig.label})`
+            : 'SMTP / Gmail App Password Required',
+      mode: hasSupaFn || hasResend || hasSmtp ? 'production' : 'pending_credentials',
+      status: hasSupaFn || hasResend || hasSmtp ? 'active' : 'needs_config'
     },
     sms: {
       name: 'SMS & Order Alert Gateway',
@@ -525,7 +593,7 @@ function getIntegrationStatus() {
     },
     ai: {
       name: 'Google Gemini AI Jewellery Stylist',
-      provider: hasGemini ? 'Gemini 2.5 Flash REST API' : 'Curated Matchmaker Engine (Offline Fallback)',
+      provider: hasGemini ? 'Gemini 3 Flash REST API' : 'Curated Matchmaker Engine (Offline Fallback)',
       mode: hasGemini ? 'production_gemini' : 'curated_fallback',
       status: 'active'
     },

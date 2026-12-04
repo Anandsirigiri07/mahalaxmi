@@ -5,6 +5,7 @@ import {
   isSupabaseConfigured,
   supabaseSignIn,
   supabaseSignUp,
+  supabaseSendMagicLink,
   supabaseSignInWithGoogle,
   supabaseSignOut,
   supabaseGetSession,
@@ -12,6 +13,15 @@ import {
 } from '../services/supabase';
 
 const AuthContext = createContext();
+
+function readEmailNotice() {
+  try {
+    const raw = sessionStorage.getItem('mn_last_email_notice');
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
 
 function readStoredUser() {
   try {
@@ -30,6 +40,43 @@ function readStoredUser() {
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(readStoredUser);
   const [loading, setLoading] = useState(true);
+  const [lastEmailNotice, setLastEmailNotice] = useState(readEmailNotice);
+
+  const saveEmailNotice = (notice) => {
+    if (!notice || !notice.recipient) return;
+    setLastEmailNotice(notice);
+    try {
+      sessionStorage.setItem('mn_last_email_notice', JSON.stringify(notice));
+    } catch {}
+  };
+
+  const clearLastEmailNotice = () => {
+    setLastEmailNotice(null);
+    try {
+      sessionStorage.removeItem('mn_last_email_notice');
+    } catch {}
+  };
+
+  const syncSupabaseToBackend = useCallback(async (session) => {
+    if (!session?.access_token) return null;
+    try {
+      const res = await api.post('/auth/supabase-sync', {
+        access_token: session.access_token
+      });
+      if (res.data?.success && res.data.token && res.data.user) {
+        localStorage.setItem('mn_token', res.data.token);
+        localStorage.setItem('mn_user', JSON.stringify(res.data.user));
+        setUser(res.data.user);
+        if (res.data.email_notification) {
+          saveEmailNotice(res.data.email_notification);
+        }
+        return res.data.user;
+      }
+    } catch (syncErr) {
+      console.warn('Supabase backend sync notice:', syncErr.response?.data?.message || syncErr.message);
+    }
+    return null;
+  }, []);
 
   useEffect(() => {
     let unsubscribeSupabase = () => {};
@@ -44,6 +91,7 @@ export const AuthProvider = ({ children }) => {
             const mappedUser = {
               id: sbUser.id,
               email: sbUser.email,
+              username: sbUser.user_metadata?.username || sbUser.email.split('@')[0],
               full_name: sbUser.user_metadata?.full_name || sbUser.email.split('@')[0],
               phone: sbUser.user_metadata?.phone || '',
               role: 'customer',
@@ -54,14 +102,18 @@ export const AuthProvider = ({ children }) => {
             };
             setUser(mappedUser);
             localStorage.setItem('mn_user', JSON.stringify(mappedUser));
+            if (!localStorage.getItem('mn_token')) {
+              await syncSupabaseToBackend(session);
+            }
           }
 
-          unsubscribeSupabase = supabaseOnAuthStateChange((event, session) => {
+          unsubscribeSupabase = supabaseOnAuthStateChange(async (event, session) => {
             if (session?.user) {
               const sbUser = session.user;
               const mapped = {
                 id: sbUser.id,
                 email: sbUser.email,
+                username: sbUser.user_metadata?.username || sbUser.email.split('@')[0],
                 full_name: sbUser.user_metadata?.full_name || sbUser.email.split('@')[0],
                 phone: sbUser.user_metadata?.phone || '',
                 role: 'customer',
@@ -72,9 +124,13 @@ export const AuthProvider = ({ children }) => {
               };
               setUser(mapped);
               localStorage.setItem('mn_user', JSON.stringify(mapped));
+              if (event === 'SIGNED_IN') {
+                await syncSupabaseToBackend(session);
+              }
             } else if (event === 'SIGNED_OUT') {
               setUser(null);
               localStorage.removeItem('mn_user');
+              localStorage.removeItem('mn_token');
             }
           });
         } catch (sbErr) {
@@ -119,17 +175,28 @@ export const AuthProvider = ({ children }) => {
         password
       });
       if (res.data.success) {
-        const { token, user: loggedUser } = res.data;
+        const { token, user: loggedUser, email_notification } = res.data;
         localStorage.setItem('mn_token', token);
         localStorage.setItem('mn_user', JSON.stringify(loggedUser));
         setUser(loggedUser);
+        if (email_notification) {
+          saveEmailNotice(email_notification);
+        }
+        // Best-effort secondary Supabase sign-in when configured
+        if (isSupabaseConfigured && supabase && cleanIdentifier.includes('@')) {
+          supabaseSignIn({ email: cleanIdentifier, password }).catch(() => {});
+        }
         return res.data;
       }
       throw new Error(res.data.message || 'Login failed.');
     } catch (apiErr) {
-      if (isSupabaseConfigured && supabase && cleanIdentifier.includes('@') && !apiErr.response) {
+      if (isSupabaseConfigured && supabase && cleanIdentifier.includes('@')) {
         try {
           const data = await supabaseSignIn({ email: cleanIdentifier, password });
+          if (data?.session) {
+            const synced = await syncSupabaseToBackend(data.session);
+            if (synced) return { success: true, user: synced };
+          }
           if (data?.user) {
             const mapped = {
               id: data.user.id,
@@ -146,12 +213,19 @@ export const AuthProvider = ({ children }) => {
             return { success: true, user: mapped };
           }
         } catch (sbErr) {
-          console.warn('Supabase fallback failed:', sbErr.message);
+          console.warn('Supabase auth fallback notice:', sbErr.message);
         }
       }
       const errMsg = apiErr.response?.data?.message || apiErr.message || 'Authentication failed. Please check your credentials.';
       throw new Error(errMsg);
     }
+  };
+
+  const loginWithMagicLink = async (email) => {
+    if (!isSupabaseConfigured || !supabase) {
+      throw new Error('Supabase email link login requires VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in environment settings.');
+    }
+    return supabaseSendMagicLink({ email: String(email || '').trim().toLowerCase() });
   };
 
   const getOwnerStatus = useCallback(async () => {
@@ -226,10 +300,13 @@ export const AuthProvider = ({ children }) => {
     try {
       const res = await api.post('/auth/register', userData);
       if (res.data.success) {
-        const { token, user: newUser } = res.data;
+        const { token, user: newUser, email_notification } = res.data;
         localStorage.setItem('mn_token', token);
         localStorage.setItem('mn_user', JSON.stringify(newUser));
         setUser(newUser);
+        if (email_notification) {
+          saveEmailNotice(email_notification);
+        }
 
         if (isSupabaseConfigured && supabase && userData.email) {
           try {
@@ -237,8 +314,10 @@ export const AuthProvider = ({ children }) => {
               email: userData.email,
               password: userData.password,
               full_name: userData.full_name,
+              username: userData.username || '',
               phone: userData.phone,
               role: 'customer',
+              account_type: userData.account_type || 'retail',
               business_name: userData.shop_name || userData.business_name || '',
               gstin: userData.gst_number || userData.gstin || ''
             });
@@ -267,6 +346,7 @@ export const AuthProvider = ({ children }) => {
 
     localStorage.removeItem('mn_token');
     localStorage.removeItem('mn_user');
+    clearLastEmailNotice();
     setUser(null);
   };
 
@@ -292,6 +372,7 @@ export const AuthProvider = ({ children }) => {
       user,
       loading,
       login,
+      loginWithMagicLink,
       loginWithGoogle,
       ownerLogin,
       getOwnerStatus,
@@ -299,6 +380,8 @@ export const AuthProvider = ({ children }) => {
       register,
       logout,
       refreshUser,
+      lastEmailNotice,
+      clearLastEmailNotice,
       isAuthenticated: !!user,
       isAdmin,
       isWholesale,

@@ -5,6 +5,7 @@ const { authenticateUser } = require('../middleware/auth');
 
 router.post('/register', authController.register);
 router.post('/login', authController.login);
+router.post('/supabase-sync', authController.supabaseSync);
 router.get('/owner-status', authController.getOwnerStatus);
 router.post('/owner-register', authController.ownerRegister);
 router.post('/owner-login', authController.ownerLogin);

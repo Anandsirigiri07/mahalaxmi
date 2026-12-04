@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Lock, User, ArrowRight, AlertCircle } from 'lucide-react';
+import { Lock, User, Mail, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
 export default function LoginPage() {
-  const { login, loginWithGoogle, isSupabaseActive, isAuthenticated, isAdmin } = useAuth();
+  const { login, loginWithMagicLink, loginWithGoogle, isSupabaseActive, isAuthenticated, isAdmin } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -12,6 +12,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [magicMsg, setMagicMsg] = useState('');
 
   const from = location.state?.from?.pathname || '/account';
 
@@ -28,6 +29,25 @@ export default function LoginPage() {
       await loginWithGoogle();
     } catch (err) {
       setError(err.message || 'Google sign-in failed. Please try with email.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleMagicLink = async () => {
+    setError('');
+    setMagicMsg('');
+    const targetEmail = identifier.trim();
+    if (!targetEmail || !targetEmail.includes('@')) {
+      setError('Please enter your valid Email Address above to receive a Supabase login link.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await loginWithMagicLink(targetEmail);
+      setMagicMsg(`Sign-in link & welcome updates dispatched via Supabase Auth to ${targetEmail}. Please check your email inbox.`);
+    } catch (err) {
+      setError(err.message || 'Unable to send email sign-in link.');
     } finally {
       setSubmitting(false);
     }
@@ -78,6 +98,13 @@ export default function LoginPage() {
           <div className="p-3.5 rounded-xl bg-red-950/80 border border-red-500/50 text-red-200 text-xs flex items-center space-x-2">
             <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
             <span>{error}</span>
+          </div>
+        )}
+
+        {magicMsg && (
+          <div className="p-3.5 rounded-xl bg-emerald-950/80 border border-emerald-500/50 text-emerald-200 text-xs flex items-center space-x-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-300" />
+            <span>{magicMsg}</span>
           </div>
         )}
 
@@ -155,6 +182,18 @@ export default function LoginPage() {
               </>
             )}
           </button>
+
+          {isSupabaseActive && (
+            <button
+              type="button"
+              onClick={handleMagicLink}
+              disabled={submitting}
+              className="w-full py-2.5 rounded-xl bg-[#1D050D] hover:bg-wine-900 border border-gold/40 text-gold-light font-sans font-semibold text-xs flex items-center justify-center space-x-2 transition"
+            >
+              <Mail className="w-3.5 h-3.5 text-gold" />
+              <span>Email Me One-Click Login Link (Supabase)</span>
+            </button>
+          )}
         </form>
 
         <div className="text-center pt-2 border-t border-gold/20 text-xs text-ivory/70 space-y-2">

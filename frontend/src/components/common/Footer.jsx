@@ -132,10 +132,6 @@ export default function Footer() {
             © {new Date().getFullYear()} Mahalaxmi Novelties, Kalaburagi. All rights reserved.
           </p>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <Link to="/about" className="hover:text-gold transition">Business Problem</Link>
-            <span>•</span>
-            <Link to="/database" className="hover:text-gold transition">Live DB &amp; APIs</Link>
-            <span>•</span>
             <Link to="/owner" className="hover:text-gold transition">Proprietor Access</Link>
             <span>•</span>
             <Link to="/catalogue" className="hover:text-gold transition">Wholesale B2B</Link>

@@ -9,9 +9,7 @@ import {
   Grid, 
   Home, 
   ShieldCheck,
-  Bot,
-  Database,
-  Info
+  Bot
 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
@@ -66,18 +64,6 @@ export default function Navbar() {
             >
               {t('nav_catalogue')}
             </Link>
-            <Link
-              to="/about"
-              className={`hover:text-gold-light transition ${isActive('/about') ? 'text-gold-light border-b border-gold pb-0.5' : 'text-ivory/80'}`}
-            >
-              Business Problem
-            </Link>
-            <Link
-              to="/database"
-              className={`hover:text-gold-light transition ${isActive('/database') ? 'text-gold-light border-b border-gold pb-0.5' : 'text-ivory/80'}`}
-            >
-              DB &amp; APIs
-            </Link>
             <button
               onClick={() => setAiModalOpen(true)}
               className="flex items-center space-x-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-gold/25 via-gold/15 to-transparent border border-gold/40 text-gold-light hover:border-gold transition shadow-floating-gold"
@@ -97,32 +83,17 @@ export default function Navbar() {
           </nav>
 
           {/* Right Action Icons */}
-          <div className="flex items-center space-x-1.5 sm:space-x-3 shrink-0">
-            {/* Mobile quick links to About (Problem) & Database Explorer */}
-            <Link
-              to="/about"
-              className={`md:hidden w-7 h-7 rounded-full border flex items-center justify-center transition ${
-                isActive('/about')
-                  ? 'bg-gold text-wine-950 border-gold'
-                  : 'bg-wine-900/60 border-gold/40 text-gold-light'
-              }`}
-              aria-label="Business Problem"
-              title="Business Problem & Solution"
+          <div className="flex items-center space-x-2 sm:space-x-3 shrink-0">
+            {/* AI Stylist mobile button */}
+            <button
+              onClick={() => setAiModalOpen(true)}
+              className="md:hidden relative w-8 h-8 rounded-full bg-wine-900/60 border border-gold/40 flex items-center justify-center text-gold-light shadow-md active:scale-95 transition"
+              aria-label="AI Stylist"
+              title="AI Jewellery Stylist"
             >
-              <Info className="w-3.5 h-3.5" />
-            </Link>
-            <Link
-              to="/database"
-              className={`md:hidden w-7 h-7 rounded-full border flex items-center justify-center transition ${
-                isActive('/database')
-                  ? 'bg-gold text-wine-950 border-gold'
-                  : 'bg-wine-900/60 border-gold/40 text-gold-light'
-              }`}
-              aria-label="Database and APIs"
-              title="Live Database & APIs"
-            >
-              <Database className="w-3.5 h-3.5" />
-            </Link>
+              <Sparkles className="w-3.5 h-3.5 text-gold-light" />
+              <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-gold animate-ping"></span>
+            </button>
 
             {isInstallable && (
               <button

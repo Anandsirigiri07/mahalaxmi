@@ -7,13 +7,15 @@ import {
   RotateCcw,
   X,
   LogOut,
-  AlertCircle
+  AlertCircle,
+  Mail,
+  ExternalLink
 } from 'lucide-react';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 
 export default function AccountPage() {
-  const { user, logout, refreshUser, isSupabaseActive } = useAuth();
+  const { user, logout, refreshUser, isSupabaseActive, lastEmailNotice, clearLastEmailNotice } = useAuth();
 
   const [activeTab, setActiveTab] = useState('orders'); // 'orders', 'addresses', 'profile'
   const [orders, setOrders] = useState([]);
@@ -174,6 +176,42 @@ export default function AccountPage() {
   return (
     <div className="min-h-screen bg-[#280812] text-ivory pb-32 pt-4 px-4 sm:px-6 lg:px-8">
       <div className="max-w-4xl mx-auto space-y-6">
+        {lastEmailNotice && (
+          <div className="rounded-2xl bg-emerald-950/55 border border-emerald-500/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div className="flex items-start space-x-3">
+              <Mail className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <p className="font-semibold text-emerald-200">
+                  Welcome &amp; Jewellery Updates email sent to {lastEmailNotice.recipient}
+                </p>
+                <p className="text-ivory/70">
+                  Via {lastEmailNotice.provider} ({lastEmailNotice.status})
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center space-x-2 shrink-0">
+              {lastEmailNotice.previewUrl && (
+                <a
+                  href={lastEmailNotice.previewUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-3 py-1.5 rounded-lg bg-gold text-wine-950 font-bold inline-flex items-center space-x-1 hover:bg-gold-light transition"
+                >
+                  <span>View Email</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
+              <button
+                onClick={clearLastEmailNotice}
+                className="p-1.5 rounded-lg text-ivory/60 hover:text-ivory"
+                aria-label="Dismiss notification"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* User Profile Card */}
         <div className="rounded-3xl bg-[#37141e]/95 border border-gold/40 p-5 sm:p-6 shadow-deep-3d flex flex-col sm:flex-row items-center sm:items-start justify-between gap-4">
           <div className="flex items-center space-x-4">

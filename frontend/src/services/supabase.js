@@ -34,22 +34,52 @@ if (isSupabaseConfigured) {
 export const supabase = supabaseInstance;
 
 /**
- * Sign up a new user via Supabase Auth
+ * Sign up a new user via Supabase Auth (sends confirmation / welcome email when SMTP enabled)
  */
-export async function supabaseSignUp({ email, password, full_name, phone, role = 'retail', business_name = '', gstin = '' }) {
+export async function supabaseSignUp({
+  email,
+  password,
+  full_name,
+  username = '',
+  phone,
+  role = 'retail',
+  account_type = 'retail',
+  business_name = '',
+  gstin = ''
+}) {
   if (supabaseInstance) {
     const { data, error } = await supabaseInstance.auth.signUp({
       email,
       password,
       options: {
+        emailRedirectTo: `${window.location.origin}/account`,
         data: {
           full_name,
+          username,
           phone,
           role,
+          account_type,
           business_name,
           gstin,
           is_verified_wholesale: false
         }
+      }
+    });
+    if (error) throw error;
+    return data;
+  }
+  return null;
+}
+
+/**
+ * Send passwordless email login link (Magic Link / OTP) via Supabase Auth Email
+ */
+export async function supabaseSendMagicLink({ email }) {
+  if (supabaseInstance) {
+    const { data, error } = await supabaseInstance.auth.signInWithOtp({
+      email,
+      options: {
+        emailRedirectTo: `${window.location.origin}/account`
       }
     });
     if (error) throw error;

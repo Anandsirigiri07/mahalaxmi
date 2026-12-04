@@ -66,7 +66,7 @@ F. AI Jewellery Stylist & Wholesale Advisor:
 --------------------------------------------------------------------------------
 4. PAGES, ROUTES & SECURITY
 --------------------------------------------------------------------------------
-- Customer Routes: `/`, `/about` (Business Problem & Solution), `/catalogue`, `/product/:id`, `/database` (19 SQL Tables + Email/SMS/API Hub), `/cart`, `/checkout`, `/order-success/:id`, `/account`, `/login` (Username or Email + Password), `/register` (Username + Password DB Save), `/owner`.
+- Customer Routes: `/`, `/catalogue`, `/product/:id`, `/cart`, `/checkout`, `/order-success/:id`, `/account`, `/login` (Username or Email + Password + Supabase Auth & Login Welcome/Updates Email), `/register` (Username + Password DB Save), `/owner`.
 - Proprietor Admin Routes (`/admin/*`, guarded by `authenticateUser` + `requireAdmin`):
   - `/admin/dashboard` (KPIs, Recharts sales area chart, inventory/shipment status)
   - `/admin/sales`

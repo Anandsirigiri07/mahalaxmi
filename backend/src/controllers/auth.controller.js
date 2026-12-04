@@ -1,7 +1,8 @@
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { query, getConnection } = require('../config/db');
 const { generateToken, cookieOptions } = require('../config/jwt');
-const { sendWelcomeNotifications } = require('../services/notificationService');
+const { sendWelcomeNotifications, sendLoginWelcomeEmail } = require('../services/notificationService');
 
 /**
  * Merge any guest session cart items into the logged-in user's cart
@@ -175,8 +176,12 @@ async function register(req, res) {
       verification_status: resolvedAccountType === 'wholesale' ? 'pending' : null
     };
 
+    let emailNotification = null;
     try {
-      await sendWelcomeNotifications(createdUser);
+      const results = await sendWelcomeNotifications(createdUser);
+      if (results?.[0]?.status === 'fulfilled') {
+        emailNotification = results[0].value;
+      }
     } catch (_) {
       // Non-blocking notification dispatch
     }
@@ -190,7 +195,8 @@ async function register(req, res) {
         ? 'Wholesale account created successfully! Verification is pending Admin approval.'
         : 'Retail account created successfully!',
       token,
-      user: createdUser
+      user: createdUser,
+      email_notification: emailNotification
     });
   } catch (error) {
     await conn.rollback();
@@ -254,6 +260,28 @@ async function login(req, res) {
 
     await mergeGuestCart(user.id, req.headers['x-session-id']);
 
+    const userPayload = {
+      id: user.id,
+      full_name: user.full_name,
+      username: user.username || null,
+      email: user.email,
+      phone: user.phone,
+      role: user.role,
+      account_type: user.account_type,
+      shop_name: user.shop_name || null,
+      gst_number: user.gst_number || null,
+      verification_status: user.verification_status || null
+    };
+
+    let emailNotification = null;
+    if (user.role === 'customer' && user.email) {
+      try {
+        emailNotification = await sendLoginWelcomeEmail(userPayload);
+      } catch (_) {
+        // Non-blocking login email
+      }
+    }
+
     const token = generateToken({ id: user.id, username: user.username || null, email: user.email, role: user.role });
     res.cookie('token', token, cookieOptions);
 
@@ -261,18 +289,8 @@ async function login(req, res) {
       success: true,
       message: 'Login successful.',
       token,
-      user: {
-        id: user.id,
-        full_name: user.full_name,
-        username: user.username || null,
-        email: user.email,
-        phone: user.phone,
-        role: user.role,
-        account_type: user.account_type,
-        shop_name: user.shop_name || null,
-        gst_number: user.gst_number || null,
-        verification_status: user.verification_status || null
-      }
+      user: userPayload,
+      email_notification: emailNotification
     });
   } catch (error) {
     console.error('Login Error:', error);
@@ -546,9 +564,126 @@ async function deleteAddress(req, res) {
   }
 }
 
+/**
+ * Sync verified Supabase Auth session to backend database + send welcome/updates email
+ */
+async function supabaseSync(req, res) {
+  try {
+    const { access_token, account_type, shop_name, gst_number } = req.body || {};
+    const sbUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').replace(/\/$/, '');
+    const sbAnonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
+
+    if (!sbUrl || !sbAnonKey || !access_token) {
+      return res.status(400).json({
+        success: false,
+        message: 'Supabase authentication sync requires configured Supabase project and valid access token.'
+      });
+    }
+
+    const verifyResp = await fetch(`${sbUrl}/auth/v1/user`, {
+      headers: {
+        Authorization: `Bearer ${access_token}`,
+        apikey: sbAnonKey
+      }
+    });
+
+    if (!verifyResp.ok) {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid or expired Supabase session token.'
+      });
+    }
+
+    const sbUser = await verifyResp.json();
+    const verifiedEmail = String(sbUser?.email || '').trim().toLowerCase();
+    if (!verifiedEmail) {
+      return res.status(400).json({
+        success: false,
+        message: 'Verified Supabase email address not present.'
+      });
+    }
+
+    const meta = sbUser.user_metadata || {};
+    const existing = await query(
+      `SELECT u.id, u.full_name, u.username, u.email, u.phone, u.role, u.account_type, u.is_active,
+              cp.shop_name, cp.gst_number, cp.verification_status
+       FROM users u
+       LEFT JOIN customer_profiles cp ON u.id = cp.user_id
+       WHERE u.email = ?`,
+      [verifiedEmail]
+    );
+
+    let dbUser;
+    if (existing && existing.length > 0) {
+      dbUser = existing[0];
+    } else {
+      const cleanName = String(meta.full_name || verifiedEmail.split('@')[0]).trim();
+      let cleanUsername = String(meta.username || verifiedEmail.split('@')[0])
+        .toLowerCase()
+        .replace(/[^a-z0-9._-]/g, '')
+        .slice(0, 22);
+      if (cleanUsername.length < 3) cleanUsername = `sb_${Date.now().toString().slice(-5)}`;
+      const dupUsername = await query(`SELECT id FROM users WHERE username = ?`, [cleanUsername]);
+      if (dupUsername && dupUsername.length > 0) {
+        cleanUsername = `${cleanUsername}_${Math.floor(100 + Math.random() * 900)}`;
+      }
+      const cleanPhone = String(meta.phone || '0000000000').trim();
+      const resolvedAcct = (account_type || meta.account_type || (meta.business_name ? 'wholesale' : 'retail')) === 'wholesale' ? 'wholesale' : 'retail';
+      const randomHash = bcrypt.hashSync(crypto.randomBytes(24).toString('hex'), 10);
+
+      const ins = await query(
+        `INSERT INTO users (full_name, username, email, phone, password_hash, role, account_type, is_active)
+         VALUES (?, ?, ?, ?, ?, 'customer', ?, TRUE)`,
+        [cleanName, cleanUsername, verifiedEmail, cleanPhone, randomHash, resolvedAcct]
+      );
+      const userId = ins.insertId;
+      if (resolvedAcct === 'wholesale') {
+        await query(
+          `INSERT INTO customer_profiles (user_id, shop_name, gst_number, verification_status)
+           VALUES (?, ?, ?, 'pending')`,
+          [userId, shop_name || meta.business_name || null, gst_number || meta.gstin || null]
+        );
+      }
+      dbUser = {
+        id: userId,
+        full_name: cleanName,
+        username: cleanUsername,
+        email: verifiedEmail,
+        phone: cleanPhone,
+        role: 'customer',
+        account_type: resolvedAcct,
+        shop_name: shop_name || meta.business_name || null,
+        gst_number: gst_number || meta.gstin || null,
+        verification_status: resolvedAcct === 'wholesale' ? 'pending' : null
+      };
+    }
+
+    await mergeGuestCart(dbUser.id, req.headers['x-session-id']);
+
+    let emailNotification = null;
+    try {
+      emailNotification = await sendLoginWelcomeEmail(dbUser);
+    } catch (_) {}
+
+    const token = generateToken({ id: dbUser.id, username: dbUser.username || null, email: dbUser.email, role: dbUser.role });
+    res.cookie('token', token, cookieOptions);
+
+    return res.json({
+      success: true,
+      token,
+      user: dbUser,
+      email_notification: emailNotification
+    });
+  } catch (error) {
+    console.error('Supabase Sync Error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to synchronize Supabase session.' });
+  }
+}
+
 module.exports = {
   register,
   login,
+  supabaseSync,
   getOwnerStatus,
   ownerRegister,
   ownerLogin,

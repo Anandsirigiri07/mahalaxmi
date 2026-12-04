@@ -411,22 +411,36 @@ async function ensureConfiguredOwnerFromEnv() {
   const ownerEmail = String(process.env.OWNER_EMAIL || '').trim().toLowerCase();
   const ownerHashEnv = String(process.env.OWNER_PASSWORD_HASH || '').trim();
   const ownerPassEnv = String(process.env.OWNER_PASSWORD || '').trim();
-  if (!ownerEmail || (!ownerHashEnv && !ownerPassEnv)) return;
+  if (!ownerEmail) return;
 
   try {
+    if (dbEngine !== 'embedded') {
+      // Strictly ensure only OWNER_EMAIL holds admin privileges when configured
+      await query("UPDATE users SET role = 'customer' WHERE role = 'admin' AND LOWER(email) != ?", [ownerEmail]);
+    }
+
     const existing = await query('SELECT id, role, password_hash, is_active FROM users WHERE LOWER(email) = ?', [ownerEmail]);
     const bcrypt = require('bcryptjs');
-    const hash = ownerHashEnv || bcrypt.hashSync(ownerPassEnv, 10);
+    const crypto = require('crypto');
+    const hasConfiguredPassword = Boolean(ownerHashEnv || ownerPassEnv);
+    const hash = ownerHashEnv || (ownerPassEnv ? bcrypt.hashSync(ownerPassEnv, 10) : bcrypt.hashSync(crypto.randomBytes(24).toString('hex'), 10));
+
     if (existing && existing.length > 0) {
       const userRow = existing[0];
-      const passwordMatches = ownerPassEnv
-        ? (userRow.password_hash ? bcrypt.compareSync(ownerPassEnv, userRow.password_hash) : false)
-        : (userRow.password_hash === ownerHashEnv);
-      if (userRow.role !== 'admin' || !passwordMatches || !userRow.is_active) {
-        await query(
-          "UPDATE users SET role = 'admin', password_hash = ?, is_active = TRUE WHERE id = ?",
-          [hash, userRow.id]
-        );
+      if (hasConfiguredPassword) {
+        const passwordMatches = ownerPassEnv
+          ? (userRow.password_hash ? bcrypt.compareSync(ownerPassEnv, userRow.password_hash) : false)
+          : (userRow.password_hash === ownerHashEnv);
+        if (userRow.role !== 'admin' || !passwordMatches || !userRow.is_active) {
+          await query(
+            "UPDATE users SET role = 'admin', password_hash = ?, is_active = TRUE WHERE id = ?",
+            [hash, userRow.id]
+          );
+        }
+      } else if (userRow.role !== 'admin' || !userRow.is_active) {
+        if (dbEngine !== 'embedded') {
+          await query("UPDATE users SET role = 'admin', is_active = TRUE WHERE id = ?", [userRow.id]);
+        }
       }
     } else {
       const ownerName = String(process.env.OWNER_NAME || 'Manoharsingh P. Rathore').trim();

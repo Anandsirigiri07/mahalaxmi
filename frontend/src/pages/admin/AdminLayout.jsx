@@ -107,7 +107,7 @@ export default function AdminLayout() {
 
           <div className="flex items-center space-x-3 px-2">
             <div className="w-8 h-8 rounded-full bg-gold/20 border border-gold/40 text-gold-light flex items-center justify-center text-xs font-bold">
-              A
+              {user?.full_name?.charAt(0)?.toUpperCase() || 'M'}
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-xs font-bold text-ivory truncate">

@@ -116,11 +116,11 @@ export default function Navbar() {
 
             {/* Account Link */}
             <Link
-              to={isAuthenticated ? "/account" : "/login"}
+              to={isAdmin ? '/admin/dashboard' : (isAuthenticated ? '/account' : '/login')}
               className="hidden sm:flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-white/5 border border-gold/30 text-xs text-gold-light hover:bg-white/10 transition"
             >
               <User className="w-3.5 h-3.5 text-gold" />
-              <span>{isAuthenticated ? (user.full_name?.split(' ')[0] || 'Account') : 'Login'}</span>
+              <span>{isAdmin ? 'Owner Portal' : (isAuthenticated ? (user.full_name?.split(' ')[0] || 'Account') : 'Login')}</span>
             </Link>
 
             {/* Cart Button */}
@@ -208,18 +208,18 @@ export default function Navbar() {
 
           {/* 5. Account */}
           <Link
-            to={isAuthenticated ? "/account" : "/login"}
+            to={isAdmin ? "/admin/dashboard" : (isAuthenticated ? "/account" : "/login")}
             className={`flex flex-col items-center justify-center flex-1 py-1 transition ${
-              isActive('/account') || isActive('/login') ? 'text-gold-light' : 'text-ivory/60 hover:text-gold-light'
+              isActive('/account') || isActive('/login') || isActive('/admin/dashboard') ? 'text-gold-light' : 'text-ivory/60 hover:text-gold-light'
             }`}
           >
             <div className={`w-9 h-9 rounded-full flex items-center justify-center transition ${
-              isActive('/account') || isActive('/login') ? 'bg-gradient-to-b from-gold/30 to-gold/10 border border-gold shadow-floating-gold' : ''
+              isActive('/account') || isActive('/login') || isActive('/admin/dashboard') ? 'bg-gradient-to-b from-gold/30 to-gold/10 border border-gold shadow-floating-gold' : ''
             }`}>
               <User className="w-4 h-4" />
             </div>
             <span className="text-[9px] font-medium tracking-wider mt-0.5">
-              {isAuthenticated ? 'Profile' : t('nav_login')}
+              {isAdmin ? 'Owner' : (isAuthenticated ? 'Profile' : t('nav_login'))}
             </span>
           </Link>
 

@@ -5,6 +5,10 @@ const { generateToken, cookieOptions } = require('../config/jwt');
 const { sendWelcomeNotifications, sendLoginWelcomeEmail } = require('../services/notificationService');
 const { parsePositiveInt, recordMetric, sanitizeMetricTag } = require('../utils/helpers');
 
+function getConfiguredOwnerEmail() {
+  return String(process.env.OWNER_EMAIL || '').trim().toLowerCase();
+}
+
 /**
  * Merge any guest session cart items into the logged-in user's cart
  */
@@ -112,6 +116,14 @@ async function register(req, res) {
       return res.status(400).json({
         success: false,
         message: 'Password must be at least 6 characters long.'
+      });
+    }
+
+    const ownerEmail = getConfiguredOwnerEmail();
+    if (ownerEmail && normalizedEmail === ownerEmail) {
+      return res.status(403).json({
+        success: false,
+        message: 'This email is reserved for the Store Owner. Please sign in via Continue with Google or the Owner Portal.'
       });
     }
 
@@ -320,14 +332,20 @@ async function getOwnerStatus(req, res) {
       `SELECT id FROM users WHERE role = 'admin' AND is_active = TRUE ORDER BY id ASC LIMIT 1`
     );
 
-    const isRegistered = Boolean(owners && owners.length > 0);
+    const hasOwnerEmail = Boolean(getConfiguredOwnerEmail());
+    const hasPasswordAuth = Boolean((process.env.OWNER_PASSWORD || process.env.OWNER_PASSWORD_HASH || '').trim());
+    const googleOAuthEnabled = Boolean(process.env.NEON_AUTH_BASE_URL || process.env.VITE_NEON_AUTH_URL);
+    const isRegistered = Boolean((owners && owners.length > 0) || hasOwnerEmail);
+
     return res.json({
       success: true,
       isRegistered,
+      hasPasswordAuth,
+      googleOAuthEnabled,
       registrationClosed: true,
       owner: null,
       message: isRegistered
-        ? 'Authorized owner account configured. Sign in with your owner email and password.'
+        ? 'Authorized owner account configured. Sign in via Owner Google Account or Owner credentials.'
         : 'No owner account configured yet. Owner login is locked until owner credentials are set.'
     });
   } catch (error) {
@@ -614,6 +632,10 @@ async function syncExternalUserToDatabase(req, res, {
     [verifiedEmail]
   );
 
+  const ownerEmail = getConfiguredOwnerEmail();
+  const isConfiguredOwner = Boolean(ownerEmail && verifiedEmail === ownerEmail);
+  const expectedRole = isConfiguredOwner ? 'admin' : 'customer';
+
   let dbUser;
   let isNewUser = false;
   if (existing && existing.length > 0) {
@@ -623,6 +645,10 @@ async function syncExternalUserToDatabase(req, res, {
         success: false,
         message: 'This account has been deactivated. Contact Mahalaxmi Novelties.'
       });
+    }
+    if (dbUser.role !== expectedRole) {
+      await query(`UPDATE users SET role = ? WHERE id = ?`, [expectedRole, dbUser.id]);
+      dbUser.role = expectedRole;
     }
   } else {
     isNewUser = true;
@@ -644,8 +670,8 @@ async function syncExternalUserToDatabase(req, res, {
 
     const ins = await query(
       `INSERT INTO users (full_name, username, email, phone, password_hash, role, account_type, is_active)
-       VALUES (?, ?, ?, ?, ?, 'customer', ?, TRUE)`,
-      [cleanName, cleanUsername, verifiedEmail, cleanPhone, randomHash, resolvedAcct]
+       VALUES (?, ?, ?, ?, ?, ?, ?, TRUE)`,
+      [cleanName, cleanUsername, verifiedEmail, cleanPhone, randomHash, expectedRole, resolvedAcct]
     );
     const userId = ins.insertId;
     if (resolvedAcct === 'wholesale') {
@@ -661,7 +687,7 @@ async function syncExternalUserToDatabase(req, res, {
       username: cleanUsername,
       email: verifiedEmail,
       phone: cleanPhone,
-      role: 'customer',
+      role: expectedRole,
       account_type: resolvedAcct,
       shop_name: shopName || null,
       gst_number: gstNumber || null,

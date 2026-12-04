@@ -347,8 +347,11 @@ export const AuthProvider = ({ children }) => {
     const neonUrl = await resolveNeonAuthUrl();
     if (neonUrl) {
       setIsNeonAuthActive(true);
+      const callbackPath = intentOptions?.callbackPath && intentOptions.callbackPath.startsWith('/')
+        ? intentOptions.callbackPath
+        : '/login';
       await neonSignInWithGoogle({
-        callbackURL: `${window.location.origin}/login?neon_oauth=1`
+        callbackURL: `${window.location.origin}${callbackPath}?neon_oauth=1`
       });
       return { success: true };
     }

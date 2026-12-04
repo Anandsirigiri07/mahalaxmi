@@ -2,8 +2,6 @@ import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { 
   Sparkles, 
-  MapPin, 
-  Phone, 
   Globe, 
   ShoppingBag, 
   User, 
@@ -37,81 +35,25 @@ export default function Navbar() {
     <>
       {/* ==================== 1. SLIM LUXURY TOP BAR ==================== */}
       <header className="sticky top-0 z-40 bg-[#1D050D]/95 backdrop-blur-xl border-b border-gold/30 text-ivory">
-        {/* Top Info Strip */}
-        <div className="bg-[#120308] border-b border-gold/15 py-1 px-4 text-[11px] text-ivory/80">
-          <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
-            <div className="flex items-center space-x-3 truncate">
-              <span className="flex items-center space-x-1 text-gold-light font-medium">
-                <MapPin className="w-3 h-3 text-gold" />
-                <span className="truncate">Sangam Talkies Complex, S.B. Temple Road, Kalaburagi - 585 101</span>
-              </span>
-              <span className="hidden md:inline text-gold/40">•</span>
-              <span className="hidden md:flex items-center space-x-1 text-ivory/70">
-                <Phone className="w-3 h-3 text-gold" />
-                <span>+91 94812 42188 / 98800 42188</span>
-              </span>
-            </div>
-
-            <div className="flex items-center space-x-2.5 shrink-0">
-              {isSupabaseActive && (
-                <span className="hidden sm:inline-flex items-center space-x-1 px-2 py-0.5 rounded-full bg-gold/15 border border-gold/40 text-[10px] text-gold-light">
-                  <span className="w-1.5 h-1.5 rounded-full bg-gold animate-pulse"></span>
-                  <span>Supabase Active</span>
-                </span>
-              )}
-
-              {isInstallable && (
-                <button
-                  onClick={installApp}
-                  className="px-2 py-0.5 rounded-full bg-gold/20 hover:bg-gold/30 text-gold-light text-[10px] font-semibold border border-gold/40 transition"
-                >
-                  📲 Install App
-                </button>
-              )}
-
-              {/* Owner Dashboard Pill - Exclusively shown to the logged-in Owner */}
-              {isAdmin && (
-                <Link
-                  to="/admin/dashboard"
-                  className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-gold via-gold-light to-gold text-wine-950 text-[10px] font-bold shadow-floating-gold hover:scale-105 transition flex items-center space-x-1 animate-pulse"
-                  title="Proprietor Executive Dashboard"
-                >
-                  <span>👑 Owner Dashboard</span>
-                </Link>
-              )}
-
-              {/* Language Switcher */}
-              <button
-                onClick={toggleLanguage}
-                className="flex items-center space-x-1 px-2.5 py-0.5 rounded-full bg-black/40 border border-gold/30 text-gold-light text-[11px] font-medium hover:border-gold transition"
-                title="Toggle English / Kannada"
-              >
-                <Globe className="w-3 h-3 text-gold" />
-                <span>{lang === 'en' ? 'ಕನ್ನಡ' : 'EN'}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
         {/* Main Navbar */}
-        <div className="max-w-7xl mx-auto px-4 py-2.5 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 sm:gap-4">
           {/* Brand Logo & Monogram */}
-          <Link to="/" className="flex items-center space-x-2.5 group">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-wine-950/80 border border-gold/60 p-1 flex items-center justify-center shadow-floating-gold group-hover:scale-105 transition-transform">
-              <span className="font-serif text-gold-light font-bold text-sm tracking-wider">MN</span>
+          <Link to="/" className="flex items-center space-x-2 sm:space-x-2.5 group min-w-0">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-wine-950/80 border border-gold/60 p-1 flex items-center justify-center shadow-floating-gold group-hover:scale-105 transition-transform shrink-0">
+              <span className="font-serif text-gold-light font-bold text-xs sm:text-sm tracking-wider">MN</span>
             </div>
-            <div>
-              <div className="font-serif text-lg sm:text-xl font-bold tracking-wide text-ivory group-hover:text-gold-light transition gold-text-glow leading-tight">
+            <div className="min-w-0">
+              <div className="font-serif text-sm sm:text-xl font-bold tracking-wide text-ivory group-hover:text-gold-light transition gold-text-glow leading-tight truncate">
                 {lang === 'kn' ? 'ಮಹಾಲಕ್ಷ್ಮೀ ನಾವೆಲ್ಟೀಸ್' : 'MAHALAXMI NOVELTIES'}
               </div>
-              <p className="text-[10px] font-sans text-gold/80 tracking-widest uppercase font-medium">
+              <p className="text-[9px] sm:text-[10px] font-sans text-gold/80 tracking-wider sm:tracking-widest uppercase font-medium truncate">
                 Wholesale &amp; Retail Jewellery · Kalaburagi
               </p>
             </div>
           </Link>
 
           {/* Desktop Links */}
-          <nav className="hidden md:flex items-center space-x-6 text-xs font-semibold tracking-wider uppercase">
+          <nav className="hidden md:flex items-center space-x-4 lg:space-x-5 text-[11px] lg:text-xs font-semibold tracking-wider uppercase whitespace-nowrap shrink-0">
             <Link 
               to="/" 
               className={`hover:text-gold-light transition ${isActive('/') ? 'text-gold-light border-b border-gold pb-0.5' : 'text-ivory/80'}`}
@@ -184,12 +126,31 @@ export default function Navbar() {
             {/* AI Stylist mobile button */}
             <button
               onClick={() => setAiModalOpen(true)}
-              className="md:hidden relative w-9 h-9 rounded-full bg-wine-900/60 border border-gold/40 flex items-center justify-center text-gold-light shadow-md active:scale-95 transition"
+              className="md:hidden relative w-8 h-8 rounded-full bg-wine-900/60 border border-gold/40 flex items-center justify-center text-gold-light shadow-md active:scale-95 transition"
               aria-label="AI Stylist"
               title="AI Jewellery Stylist"
             >
-              <Sparkles className="w-4 h-4 text-gold-light" />
+              <Sparkles className="w-3.5 h-3.5 text-gold-light" />
               <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-gold animate-ping"></span>
+            </button>
+
+            {isInstallable && (
+              <button
+                onClick={installApp}
+                className="hidden lg:inline-flex px-2.5 py-1 rounded-full bg-gold/20 hover:bg-gold/30 text-gold-light text-[11px] font-semibold border border-gold/40 transition whitespace-nowrap"
+              >
+                📲 Install
+              </button>
+            )}
+
+            {/* Language Switcher */}
+            <button
+              onClick={toggleLanguage}
+              className="flex items-center space-x-1 px-2.5 py-1 rounded-full bg-black/40 border border-gold/30 text-gold-light text-[11px] font-medium hover:border-gold transition shrink-0"
+              title="Toggle English / Kannada"
+            >
+              <Globe className="w-3 h-3 text-gold" />
+              <span>{lang === 'en' ? 'ಕನ್ನಡ' : 'EN'}</span>
             </button>
 
             {/* Account Link */}

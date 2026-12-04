@@ -4,7 +4,17 @@ import { User, AtSign, Mail, Phone, Lock, Store, AlertCircle, ArrowRight } from 
 import { useAuth } from '../../context/AuthContext';
 
 export default function RegisterPage() {
-  const { register, loginWithGoogle, isSupabaseActive, isAuthenticated, isAdmin } = useAuth();
+  const {
+    register,
+    loginWithGoogle,
+    oauthSyncing,
+    oauthError,
+    clearOauthError,
+    isNeonAuthActive,
+    isSupabaseActive,
+    isAuthenticated,
+    isAdmin
+  } = useAuth();
   const navigate = useNavigate();
 
   const [fullName, setFullName] = useState('');
@@ -26,6 +36,7 @@ export default function RegisterPage() {
 
   const handleGoogleSignUp = async () => {
     setError('');
+    clearOauthError();
     setSubmitting(true);
     try {
       await loginWithGoogle({
@@ -43,6 +54,7 @@ export default function RegisterPage() {
   const handleRegister = async (e) => {
     e.preventDefault();
     setError('');
+    clearOauthError();
 
     if (password.length < 6) {
       setError('Password must be at least 6 characters long.');
@@ -84,12 +96,18 @@ export default function RegisterPage() {
           <p className="text-xs text-ivory/70">
             Choose Retail (Individual) or Wholesale Jeweller / Reseller
           </p>
+          {(isNeonAuthActive || isSupabaseActive) && (
+            <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-gold/15 border border-gold/30 text-[10px] text-gold-light">
+              <span className="w-1.5 h-1.5 rounded-full bg-gold animate-pulse"></span>
+              <span>{isNeonAuthActive ? 'Neon Auth · Google Sign-Up Ready' : 'Supabase Authentication Ready'}</span>
+            </div>
+          )}
         </div>
 
-        {error && (
+        {(error || oauthError) && (
           <div className="p-3.5 rounded-xl bg-red-950/80 border border-red-500/50 text-red-200 text-xs flex items-center space-x-2">
             <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
-            <span>{error}</span>
+            <span>{error || oauthError}</span>
           </div>
         )}
 
@@ -97,7 +115,7 @@ export default function RegisterPage() {
           <button
             type="button"
             onClick={handleGoogleSignUp}
-            disabled={submitting}
+            disabled={submitting || oauthSyncing}
             className="w-full py-3 px-4 rounded-xl bg-white hover:bg-stone-100 text-stone-900 font-sans font-semibold text-xs tracking-wide shadow-md transition flex items-center justify-center space-x-2.5 active:scale-95 border border-stone-300"
           >
             <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
@@ -106,7 +124,7 @@ export default function RegisterPage() {
               <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
               <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
             </svg>
-            <span>Continue with Google</span>
+            <span>{oauthSyncing ? 'Completing Google Sign-Up...' : 'Continue with Google'}</span>
           </button>
 
           <div className="flex items-center space-x-3">

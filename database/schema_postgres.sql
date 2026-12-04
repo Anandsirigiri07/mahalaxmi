@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS categories (
     slug VARCHAR(191) NOT NULL UNIQUE,
     description_en TEXT NULL,
     description_kn TEXT NULL,
-    image_url VARCHAR(255) NULL,
+    image_url TEXT NULL,
     display_order INT DEFAULT 0,
     is_active BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
@@ -100,7 +100,7 @@ CREATE INDEX IF NOT EXISTS idx_product_active ON products (is_active);
 CREATE TABLE IF NOT EXISTS product_images (
     id SERIAL PRIMARY KEY,
     product_id INT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
-    image_url VARCHAR(255) NOT NULL,
+    image_url TEXT NOT NULL,
     is_primary BOOLEAN DEFAULT FALSE,
     display_order INT DEFAULT 0,
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
@@ -215,11 +215,11 @@ CREATE TABLE IF NOT EXISTS payments (
     payment_method VARCHAR(20) NOT NULL CHECK (payment_method IN ('upi_qr', 'cod')),
     amount DECIMAL(10,2) NOT NULL,
     transaction_reference VARCHAR(100) NULL,
-    qr_code_url VARCHAR(255) NULL,
+    qr_code_url TEXT NULL,
     payment_status VARCHAR(30) DEFAULT 'pending' CHECK (payment_status IN ('pending', 'pending_verification', 'paid', 'failed', 'refunded')),
     verified_by_user_id INT NULL REFERENCES users(id) ON DELETE SET NULL,
     verified_at TIMESTAMPTZ NULL,
-    payment_proof_url VARCHAR(255) NULL,
+    payment_proof_url TEXT NULL,
     admin_remarks TEXT NULL,
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP

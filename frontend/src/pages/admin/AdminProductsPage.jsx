@@ -39,6 +39,8 @@ export default function AdminProductsPage() {
   });
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [previewUrls, setPreviewUrls] = useState([]);
+  const [existingImages, setExistingImages] = useState([]);
+  const [loadingImages, setLoadingImages] = useState(false);
   const [formError, setFormError] = useState('');
 
   const fetchProducts = async () => {
@@ -119,6 +121,7 @@ export default function AdminProductsPage() {
     clearPreviews(previewUrls);
     setSelectedFiles([]);
     setPreviewUrls([]);
+    setExistingImages([]);
     setCompressionProgress('');
     setFormData({
       sku: '',
@@ -137,9 +140,14 @@ export default function AdminProductsPage() {
     setShowAddModal(true);
   };
 
-  const openEditModal = (prod) => {
+  const openEditModal = async (prod) => {
     setEditingProduct(prod);
     setFormError('');
+    clearPreviews(previewUrls);
+    setSelectedFiles([]);
+    setPreviewUrls([]);
+    setCompressionProgress('');
+    setExistingImages([]);
     setFormData({
       sku: prod.sku,
       category_id: prod.category_id,
@@ -155,6 +163,30 @@ export default function AdminProductsPage() {
       is_featured: Boolean(prod.is_featured)
     });
     setShowAddModal(true);
+
+    setLoadingImages(true);
+    try {
+      const res = await api.get(`/products/${prod.id}`);
+      if (res.data?.success && Array.isArray(res.data.product?.images)) {
+        setExistingImages(res.data.product.images);
+      }
+    } catch (_) {
+      // Non-blocking gallery preload
+    } finally {
+      setLoadingImages(false);
+    }
+  };
+
+  const handleDeleteExistingImage = async (imageId) => {
+    try {
+      const res = await api.delete(`/products/images/${imageId}`);
+      if (res.data?.success) {
+        setExistingImages(prev => prev.filter(img => img.id !== imageId));
+        fetchProducts();
+      }
+    } catch (err) {
+      setFormError(err.response?.data?.message || 'Failed to delete product photo.');
+    }
   };
 
   const handleSubmitProduct = async (e) => {
@@ -182,7 +214,21 @@ export default function AdminProductsPage() {
         });
 
         if (res.data.success) {
+          if (selectedFiles.length > 0) {
+            const imgData = new FormData();
+            selectedFiles.forEach((file) => {
+              imgData.append('images', file, file.name);
+            });
+            await api.post(`/products/${editingProduct.id}/images`, imgData, {
+              headers: { 'Content-Type': 'multipart/form-data' }
+            });
+          }
           setShowAddModal(false);
+          clearPreviews(previewUrls);
+          setSelectedFiles([]);
+          setPreviewUrls([]);
+          setExistingImages([]);
+          setCompressionProgress('');
           setEditingProduct(null);
           fetchProducts();
         } else {
@@ -310,7 +356,15 @@ export default function AdminProductsPage() {
                     <td className="py-3 px-4 flex items-center gap-3">
                       <div className="w-12 h-12 rounded-lg bg-stone-100 overflow-hidden border border-stone-200 shrink-0">
                         {p.primary_image ? (
-                          <img src={p.primary_image} alt="" className="w-full h-full object-cover" />
+                          <img
+                            src={p.primary_image}
+                            alt=""
+                            onError={(e) => {
+                              e.currentTarget.onerror = null;
+                              e.currentTarget.src = '/assets/patli-kada-floral.png';
+                            }}
+                            className="w-full h-full object-cover"
+                          />
                         ) : (
                           <div className="w-full h-full flex items-center justify-center text-amber-600">
                             <Sparkles className="w-4 h-4" />
@@ -403,39 +457,70 @@ export default function AdminProductsPage() {
             )}
 
             <form onSubmit={handleSubmitProduct} className="space-y-4 text-xs">
-              {!editingProduct && (
-                <div className="border-2 border-dashed border-amber-300 rounded-2xl p-4 bg-amber-50/40 text-center space-y-2">
-                  <div className="flex justify-center gap-3">
-                    <label className="cursor-pointer inline-flex items-center gap-1.5 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-xs shadow transition">
-                      <Camera className="w-4 h-4" />
-                      <span>Take Photo / Choose Images</span>
-                      <input
-                        type="file"
-                        multiple
-                        accept="image/*"
-                        capture="environment"
-                        onChange={handleFileChange}
-                        className="hidden"
-                      />
-                    </label>
+              <div className="border-2 border-dashed border-amber-300 rounded-2xl p-4 bg-amber-50/40 text-center space-y-2">
+                {editingProduct && (
+                  <div className="space-y-2 pb-2 border-b border-amber-200/70">
+                    <p className="text-[11px] font-bold text-stone-700">
+                      {loadingImages ? 'Loading saved photos...' : `Saved Photos (${existingImages.length})`}
+                    </p>
+                    {existingImages.length > 0 && (
+                      <div className="flex gap-2 justify-center flex-wrap">
+                        {existingImages.map((img) => (
+                          <div key={img.id} className="relative w-16 h-16 rounded-lg overflow-hidden border border-stone-300 bg-white shadow-sm group">
+                            <img
+                              src={img.image_url}
+                              alt=""
+                              onError={(e) => {
+                                e.currentTarget.onerror = null;
+                                e.currentTarget.src = '/assets/patli-kada-floral.png';
+                              }}
+                              className="w-full h-full object-cover"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteExistingImage(img.id)}
+                              title="Remove photo"
+                              className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-red-600 text-white flex items-center justify-center opacity-90 hover:opacity-100 shadow"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                  <p className="text-[11px] text-stone-500">
-                    Multiple photos supported. Client-side compression automatically reduces each to &lt;200KB.
-                  </p>
-                  {compressionProgress && (
-                    <p className="text-[11px] font-bold text-emerald-700">{compressionProgress}</p>
-                  )}
-                  {previewUrls.length > 0 && (
-                    <div className="flex gap-2 justify-center flex-wrap pt-2">
-                      {previewUrls.map((url, i) => (
-                        <div key={i} className="w-16 h-16 rounded-lg overflow-hidden border border-amber-400 shadow-sm">
-                          <img src={url} alt="" className="w-full h-full object-cover" />
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                )}
+
+                <div className="flex justify-center gap-3">
+                  <label className="cursor-pointer inline-flex items-center gap-1.5 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-xs shadow transition">
+                    <Camera className="w-4 h-4" />
+                    <span>{editingProduct ? 'Add More Photos' : 'Take Photo / Choose Images'}</span>
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/*"
+                      capture="environment"
+                      onChange={handleFileChange}
+                      className="hidden"
+                    />
+                  </label>
                 </div>
-              )}
+                <p className="text-[11px] text-stone-500">
+                  Multiple photos supported. Client-side compression automatically reduces each to &lt;200KB.
+                </p>
+                {compressionProgress && (
+                  <p className="text-[11px] font-bold text-emerald-700">{compressionProgress}</p>
+                )}
+                {previewUrls.length > 0 && (
+                  <div className="flex gap-2 justify-center flex-wrap pt-2">
+                    {previewUrls.map((url, i) => (
+                      <div key={i} className="w-16 h-16 rounded-lg overflow-hidden border border-amber-400 shadow-sm">
+                        <img src={url} alt="" className="w-full h-full object-cover" />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -542,16 +627,39 @@ export default function AdminProductsPage() {
                 )}
               </div>
 
-              <div>
-                <label className="block font-bold text-stone-700 mb-1">Description (English)</label>
-                <textarea
-                  rows={2}
-                  value={formData.description_en}
-                  onChange={(e) => setFormData({ ...formData, description_en: e.target.value })}
-                  placeholder="Design specs, plating durability, polish..."
-                  className="w-full px-3 py-2 rounded-xl border border-stone-300 text-stone-900 bg-white"
-                ></textarea>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">Description (English)</label>
+                  <textarea
+                    rows={2}
+                    value={formData.description_en}
+                    onChange={(e) => setFormData({ ...formData, description_en: e.target.value })}
+                    placeholder="Design specs, plating durability, polish..."
+                    className="w-full px-3 py-2 rounded-xl border border-stone-300 text-stone-900 bg-white"
+                  ></textarea>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">Description (ಕನ್ನಡ)</label>
+                  <textarea
+                    rows={2}
+                    value={formData.description_kn}
+                    onChange={(e) => setFormData({ ...formData, description_kn: e.target.value })}
+                    placeholder="ವಿನ್ಯಾಸ ಮತ್ತು ಪಾಲಿಶ್ ವಿವರಗಳು..."
+                    className="w-full px-3 py-2 rounded-xl border border-stone-300 text-stone-900 bg-white"
+                  ></textarea>
+                </div>
               </div>
+
+              <label className="inline-flex items-center gap-2 font-bold text-stone-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(formData.is_featured)}
+                  onChange={(e) => setFormData({ ...formData, is_featured: e.target.checked })}
+                  className="rounded border-stone-300 text-amber-600 focus:ring-amber-500"
+                />
+                <span>Feature in Signature Collection Showcase</span>
+              </label>
 
               <div className="flex gap-2 justify-end pt-3 border-t border-stone-100">
                 <button

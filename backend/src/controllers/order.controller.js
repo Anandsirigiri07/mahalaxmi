@@ -1,5 +1,6 @@
 const { query, getConnection } = require('../config/db');
 const { sendOrderConfirmationNotifications } = require('../services/notificationService');
+const { parsePositiveInt, recordMetric, sanitizeMetricTag } = require('../utils/helpers');
 
 function generateOrderNumber() {
   const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
@@ -34,6 +35,7 @@ function normalizeShippingAddress(raw) {
  * Customer: Place New Order (UPI QR or COD) with Atomic Stock Reservation
  */
 async function placeOrder(req, res) {
+  const startedAt = Date.now();
   const conn = await getConnection();
   try {
     const userId = req.user.id;
@@ -344,6 +346,14 @@ async function placeOrder(req, res) {
 
     await conn.commit();
 
+    recordMetric('orders.created', 1, {
+      payment_method: sanitizeMetricTag(payment_method),
+      order_type: sanitizeMetricTag(orderType)
+    });
+    recordMetric('orders.duration_ms', Date.now() - startedAt, {
+      payment_method: sanitizeMetricTag(payment_method)
+    });
+
     try {
       await sendOrderConfirmationNotifications({
         user: req.user,
@@ -436,7 +446,10 @@ async function getMyOrders(req, res) {
  */
 async function getOrderDetails(req, res) {
   try {
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(404).json({ success: false, message: 'Order not found.' });
+    }
     const userId = req.user.id;
     const isAdmin = req.user.role === 'admin';
 
@@ -500,7 +513,10 @@ async function getOrderDetails(req, res) {
 async function cancelOrder(req, res) {
   const conn = await getConnection();
   try {
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(404).json({ success: false, message: 'Order not found.' });
+    }
     const { reason } = req.body;
     const userId = req.user.id;
     const isAdmin = req.user.role === 'admin';
@@ -586,6 +602,14 @@ async function cancelOrder(req, res) {
 
     await conn.commit();
 
+    recordMetric('orders.created', 1, {
+      payment_method: sanitizeMetricTag(payment_method),
+      order_type: sanitizeMetricTag(orderType)
+    });
+    recordMetric('orders.duration_ms', Date.now() - startedAt, {
+      payment_method: sanitizeMetricTag(payment_method)
+    });
+
     return res.json({
       success: true,
       message: 'Order cancelled successfully and inventory stock released.'
@@ -604,7 +628,10 @@ async function cancelOrder(req, res) {
  */
 async function requestReturn(req, res) {
   try {
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(404).json({ success: false, message: 'Order not found.' });
+    }
     const { reason } = req.body;
     const userId = req.user.id;
 

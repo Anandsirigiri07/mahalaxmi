@@ -144,6 +144,10 @@ export default function AdminSettingsPage() {
               <img
                 src={qrPreview || settings.upi_qr_image || '/uploads/default-upi-qr.svg'}
                 alt="Store QR Preview"
+                onError={(e) => {
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.src = '/uploads/default-upi-qr.svg';
+                }}
                 className="w-full h-full object-contain"
               />
             </div>

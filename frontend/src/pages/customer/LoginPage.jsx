@@ -9,6 +9,8 @@ export default function LoginPage() {
     loginWithMagicLink,
     loginWithGoogle,
     oauthSyncing,
+    oauthError,
+    clearOauthError,
     isNeonAuthActive,
     isSupabaseActive,
     isAuthenticated,
@@ -33,6 +35,7 @@ export default function LoginPage() {
 
   const handleGoogleSignIn = async () => {
     setError('');
+    clearOauthError();
     setSubmitting(true);
     try {
       await loginWithGoogle();
@@ -65,6 +68,7 @@ export default function LoginPage() {
   const handleLogin = async (e) => {
     e.preventDefault();
     setError('');
+    clearOauthError();
     setSubmitting(true);
 
     try {
@@ -103,10 +107,10 @@ export default function LoginPage() {
           )}
         </div>
 
-        {error && (
+        {(error || oauthError) && (
           <div className="p-3.5 rounded-xl bg-red-950/80 border border-red-500/50 text-red-200 text-xs flex items-center space-x-2">
             <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
-            <span>{error}</span>
+            <span>{error || oauthError}</span>
           </div>
         )}
 

@@ -1,4 +1,5 @@
 const { query, getConnection } = require('../config/db');
+const { parsePositiveInt } = require('../utils/helpers');
 
 /**
  * Get comprehensive inventory table for Admin
@@ -148,14 +149,15 @@ async function adjustStock(req, res) {
       }
     }
 
+    const isRestock = newPhysical > prevPhysical;
     await conn.execute(
       `UPDATE inventory
        SET physical_stock = ?,
            low_stock_threshold = ?,
-           last_restocked_at = CASE WHEN ? > ? THEN NOW() ELSE last_restocked_at END,
+           ${isRestock ? 'last_restocked_at = NOW(),' : ''}
            updated_at = NOW()
        WHERE product_id = ?`,
-      [newPhysical, newThreshold, newPhysical, prevPhysical, product_id]
+      [newPhysical, newThreshold, product_id]
     );
 
     const actualDiff = newPhysical - prevPhysical;

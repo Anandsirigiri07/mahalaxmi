@@ -1,5 +1,5 @@
 const nodemailer = require('nodemailer');
-const { query, isUsingFallback } = require('../config/db');
+const { query, isUsingFallback, getDbEngine } = require('../config/db');
 
 let cachedEtherealAccount = null;
 
@@ -487,10 +487,17 @@ function getIntegrationStatus() {
   const hasTwilio = Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER);
   const hasGemini = Boolean(process.env.GEMINI_API_KEY);
 
+  const engineType = typeof getDbEngine === 'function' ? getDbEngine() : 'embedded';
+  const engineLabel = engineType === 'postgres'
+    ? 'Neon PostgreSQL (Serverless Lakebase)'
+    : engineType === 'mysql'
+      ? 'MySQL 8+ (InnoDB)'
+      : 'Embedded Relational JSON Store (Auto-Fallback)';
+
   return {
     database: {
       name: 'Relational Database Engine (19 Tables)',
-      engine: isUsingFallback() ? 'Embedded Relational JSON Store (Auto-Fallback)' : 'MySQL 8+ (InnoDB)',
+      engine: isUsingFallback() ? 'Embedded Relational JSON Store (Auto-Fallback)' : engineLabel,
       status: 'connected',
       tables_count: 19
     },

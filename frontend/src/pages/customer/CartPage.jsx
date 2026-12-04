@@ -204,6 +204,10 @@ export default function CartPage() {
                   <img
                     src={item.image_url || '/assets/patli-kada-floral.png'}
                     alt={item.name_en || item.name}
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = '/assets/patli-kada-floral.png';
+                    }}
                     className="w-full h-full object-contain filter drop-shadow-md select-none"
                   />
                   <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-wine-950 text-gold-light font-mono text-[9px] font-bold">

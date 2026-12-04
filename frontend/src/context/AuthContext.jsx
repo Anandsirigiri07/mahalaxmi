@@ -47,8 +47,11 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(readStoredUser);
   const [loading, setLoading] = useState(true);
   const [oauthSyncing, setOauthSyncing] = useState(false);
+  const [oauthError, setOauthError] = useState('');
   const [isNeonAuthActive, setIsNeonAuthActive] = useState(Boolean(import.meta.env.VITE_NEON_AUTH_URL));
   const [lastEmailNotice, setLastEmailNotice] = useState(readEmailNotice);
+
+  const clearOauthError = useCallback(() => setOauthError(''), []);
 
   const saveEmailNotice = (notice) => {
     if (!notice || !notice.recipient) return;
@@ -89,6 +92,7 @@ export const AuthProvider = ({ children }) => {
   const syncNeonToBackend = useCallback(async (jwtToken, intent = {}) => {
     if (!jwtToken) return null;
     try {
+      setOauthError('');
       const res = await api.post('/auth/neon-sync', {
         token: jwtToken,
         account_type: intent?.account_type || 'retail',
@@ -104,8 +108,11 @@ export const AuthProvider = ({ children }) => {
         }
         return res.data.user;
       }
+      setOauthError(res.data?.message || 'Unable to sync Google session.');
     } catch (syncErr) {
-      console.warn('Neon Auth sync notice:', syncErr.response?.data?.message || syncErr.message);
+      const msg = syncErr.response?.data?.message || syncErr.message || 'Unable to sync Google session.';
+      console.warn('Neon Auth sync notice:', msg);
+      setOauthError(msg);
     }
     return null;
   }, []);
@@ -143,7 +150,11 @@ export const AuthProvider = ({ children }) => {
           }
         }
       } catch (neonErr) {
-        console.warn('Neon Auth session check notice:', neonErr?.message || neonErr);
+        const msg = neonErr?.message || 'Google sign-in session check failed.';
+        console.warn('Neon Auth session check notice:', msg);
+        if (hasNeonOAuthCallback) {
+          setOauthError(msg);
+        }
       } finally {
         setOauthSyncing(false);
       }
@@ -458,6 +469,8 @@ export const AuthProvider = ({ children }) => {
       loginWithMagicLink,
       loginWithGoogle,
       oauthSyncing,
+      oauthError,
+      clearOauthError,
       ownerLogin,
       getOwnerStatus,
       ownerRegister,

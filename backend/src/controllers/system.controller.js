@@ -225,6 +225,7 @@ async function getDatabaseInspector(req, res) {
       rawUsers,
       categories,
       productsRaw,
+      inventoryRaw,
       ordersRaw,
       pincodes,
       settings,
@@ -233,11 +234,20 @@ async function getDatabaseInspector(req, res) {
       query(`SELECT * FROM users`).catch(() => []),
       query(`SELECT * FROM categories ORDER BY display_order ASC, id ASC`).catch(() => []),
       query(`SELECT * FROM products`).catch(() => []),
+      query(`SELECT product_id, physical_stock, reserved_stock FROM inventory`).catch(() => []),
       query(`SELECT * FROM orders ORDER BY id DESC LIMIT ? OFFSET ?`, [10, 0]).catch(() => []),
       query(`SELECT * FROM delivery_pincodes`).catch(() => []),
       query(`SELECT * FROM business_settings`).catch(() => []),
       query(`SELECT * FROM notifications ORDER BY created_at DESC LIMIT ?`, [10]).catch(() => [])
     ]);
+
+    const categoryMap = new Map((categories || []).map(c => [Number(c.id), c.name_en]));
+    const inventoryMap = new Map(
+      (inventoryRaw || []).map(i => [
+        Number(i.product_id),
+        Math.max(0, Number(i.physical_stock || 0) - Number(i.reserved_stock || 0))
+      ])
+    );
 
     const users = [...rawUsers]
       .sort((a, b) => Number(b.id) - Number(a.id))
@@ -263,10 +273,10 @@ async function getDatabaseInspector(req, res) {
       id: p.id,
       sku: p.sku,
       name_en: p.name_en,
-      category_name: p.category_name || `Category #${p.category_id}`,
+      category_name: p.category_name || categoryMap.get(Number(p.category_id)) || `Category #${p.category_id}`,
       retail_price: p.retail_price,
       wholesale_price: p.wholesale_price,
-      available_stock: p.available_stock ?? null
+      available_stock: p.available_stock ?? inventoryMap.get(Number(p.id)) ?? null
     }));
 
     const orders = (ordersRaw || []).slice(0, 10).map(o => ({

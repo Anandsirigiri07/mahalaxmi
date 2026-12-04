@@ -344,6 +344,10 @@ export default function AccountPage() {
                             <img
                               src={it.image_url || '/assets/patli-kada-floral.png'}
                               alt=""
+                              onError={(e) => {
+                                e.currentTarget.onerror = null;
+                                e.currentTarget.src = '/assets/patli-kada-floral.png';
+                              }}
                               className="w-10 h-10 rounded-lg object-contain bg-black/40 border border-gold/20 p-1"
                             />
                             <div>

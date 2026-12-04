@@ -1,4 +1,5 @@
 const { query, getConnection } = require('../config/db');
+const { parsePositiveInt } = require('../utils/helpers');
 
 const VALID_ORDER_STATUSES = ['pending', 'confirmed', 'processing', 'out_for_delivery', 'delivered', 'cancelled', 'return_requested'];
 const VALID_PAYMENT_STATUSES = ['pending', 'pending_verification', 'paid', 'failed', 'refunded'];
@@ -161,8 +162,16 @@ async function getDashboardStats(req, res) {
         total_customers: parseInt(customersKpi.total_customers || 0, 10)
       },
       charts: {
-        monthly_sales: monthlySales || [],
-        weekly_sales: weeklySales || [],
+        monthly_sales: (monthlySales || []).map(row => ({
+          ...row,
+          sales: Number(row.sales || 0),
+          order_count: Number(row.order_count || 0)
+        })),
+        weekly_sales: (weeklySales || []).map(row => ({
+          ...row,
+          sales: Number(row.sales || 0),
+          order_count: Number(row.order_count || 0)
+        })),
         inventory_status: invStatus || { in_stock: 0, low_stock: 0, out_of_stock: 0, total_products: 0 },
         shipment_status: [
           { name: 'Delivered', value: shipmentCounts ? shipmentCounts.delivered : 0, color: '#10B981' },
@@ -178,9 +187,17 @@ async function getDashboardStats(req, res) {
             { name: 'Wholesale', value: customerTypes ? customerTypes.wholesale_count : 0, color: '#064E3B' }
           ]
         },
-        category_performance: categoryPerformance || []
+        category_performance: (categoryPerformance || []).map(row => ({
+          ...row,
+          product_count: Number(row.product_count || 0),
+          sales_amount: Number(row.sales_amount || 0)
+        }))
       },
-      top_products: topProducts || [],
+      top_products: (topProducts || []).map(row => ({
+        ...row,
+        total_quantity_sold: Number(row.total_quantity_sold || 0),
+        total_revenue: Number(row.total_revenue || 0)
+      })),
       recent_orders: recentOrders || []
     });
   } catch (error) {
@@ -262,7 +279,10 @@ async function getAllOrders(req, res) {
 async function updateOrderStatus(req, res) {
   const conn = await getConnection();
   try {
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(404).json({ success: false, message: 'Order not found.' });
+    }
     const { order_status } = req.body;
 
     if (!order_status || !VALID_ORDER_STATUSES.includes(order_status)) {
@@ -417,7 +437,10 @@ async function updateOrderStatus(req, res) {
  */
 async function verifyPayment(req, res) {
   try {
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(404).json({ success: false, message: 'Order not found.' });
+    }
     const status = req.body.status || req.body.payment_status || 'paid';
     const { remarks } = req.body;
     const adminId = req.user.id;
@@ -514,7 +537,10 @@ async function getCustomers(req, res) {
  */
 async function verifyWholesaleCustomer(req, res) {
   try {
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(404).json({ success: false, message: 'Customer not found.' });
+    }
     const { verification_status, admin_notes } = req.body;
 
     if (!['approved', 'rejected', 'pending'].includes(verification_status)) {
@@ -533,13 +559,13 @@ async function verifyWholesaleCustomer(req, res) {
       [id]
     );
 
+    const verifiedClause = verification_status === 'approved' ? ', verified_at = NOW()' : '';
     await query(
       `UPDATE customer_profiles
        SET verification_status = ?,
-           admin_notes = ?,
-           verified_at = CASE WHEN ? = 'approved' THEN NOW() ELSE verified_at END
+           admin_notes = ?${verifiedClause}
        WHERE user_id = ?`,
-      [verification_status, admin_notes || null, verification_status, id]
+      [verification_status, admin_notes || null, id]
     );
 
     return res.json({
@@ -576,29 +602,30 @@ async function getDeliveries(req, res) {
 
 async function updateDelivery(req, res) {
   try {
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(404).json({ success: false, message: 'Delivery record not found.' });
+    }
     const { delivery_agent_name, delivery_agent_phone, delivery_status, tracking_notes } = req.body;
 
     if (delivery_status && !['assigned', 'picked_up', 'out_for_delivery', 'delivered', 'failed'].includes(delivery_status)) {
       return res.status(400).json({ success: false, message: 'Invalid delivery status.' });
     }
 
+    const dispatchedClause = delivery_status === 'out_for_delivery' ? ', dispatched_at = NOW()' : '';
+    const deliveredClause = delivery_status === 'delivered' ? ', delivered_at = NOW()' : '';
     const result = await query(
       `UPDATE deliveries
        SET delivery_agent_name = COALESCE(?, delivery_agent_name),
            delivery_agent_phone = COALESCE(?, delivery_agent_phone),
            delivery_status = COALESCE(?, delivery_status),
-           tracking_notes = COALESCE(?, tracking_notes),
-           dispatched_at = CASE WHEN ? = 'out_for_delivery' THEN NOW() ELSE dispatched_at END,
-           delivered_at = CASE WHEN ? = 'delivered' THEN NOW() ELSE delivered_at END
+           tracking_notes = COALESCE(?, tracking_notes)${dispatchedClause}${deliveredClause}
        WHERE id = ?`,
       [
         delivery_agent_name ?? null,
         delivery_agent_phone ?? null,
         delivery_status ?? null,
         tracking_notes ?? null,
-        delivery_status ?? null,
-        delivery_status ?? null,
         id
       ]
     );
@@ -637,7 +664,10 @@ async function getReturns(req, res) {
 
 async function handleReturn(req, res) {
   try {
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(404).json({ success: false, message: 'Return request not found.' });
+    }
     const { status, admin_notes, refund_amount } = req.body;
 
     if (!status || !VALID_RETURN_STATUSES.includes(status)) {

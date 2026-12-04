@@ -230,6 +230,7 @@ export const CartProvider = ({ children }) => {
   };
 
   const switchCartMode = async (mode) => {
+    const previousMode = orderMode;
     setOrderMode(mode);
     if (!cart.items || cart.items.length === 0) {
       setCart(prev => ({ ...prev, cart_type: mode }));
@@ -241,7 +242,10 @@ export const CartProvider = ({ children }) => {
         await fetchCart();
         return { success: true, message: res.data.message };
       }
+      setOrderMode(previousMode);
+      return { success: false, message: res.data?.message || 'Could not switch cart mode.' };
     } catch (err) {
+      setOrderMode(previousMode);
       if (err.response?.data?.message) {
         return { success: false, message: err.response.data.message };
       }

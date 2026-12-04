@@ -45,7 +45,19 @@ const allowedOrigins = [
 
 // 1. Security & Core Middleware
 app.use(helmet({
-  crossOriginResourcePolicy: { policy: 'cross-origin' }
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "'unsafe-inline'"],
+      styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+      fontSrc: ["'self'", 'data:', 'https://fonts.gstatic.com'],
+      imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+      frameSrc: ["'self'", 'https://www.google.com', 'https://maps.google.com', 'https://accounts.google.com'],
+      connectSrc: ["'self'", 'https:', 'wss:'],
+      objectSrc: ["'none'"]
+    }
+  }
 }));
 
 app.use(cors({

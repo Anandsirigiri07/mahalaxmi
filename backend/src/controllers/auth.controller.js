@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs');
 const { query, getConnection } = require('../config/db');
 const { generateToken, cookieOptions } = require('../config/jwt');
 const { sendWelcomeNotifications, sendLoginWelcomeEmail } = require('../services/notificationService');
+const { parsePositiveInt, recordMetric, sanitizeMetricTag } = require('../utils/helpers');
 
 /**
  * Merge any guest session cart items into the logged-in user's cart
@@ -115,7 +116,7 @@ async function register(req, res) {
     }
 
     // Check existing email
-    const existing = await query('SELECT id FROM users WHERE email = ?', [normalizedEmail]);
+    const existing = await query('SELECT id FROM users WHERE LOWER(email) = ?', [normalizedEmail]);
     if (existing.length > 0) {
       return res.status(409).json({
         success: false,
@@ -124,7 +125,7 @@ async function register(req, res) {
     }
 
     // Check existing username
-    const existingUsername = await query('SELECT id FROM users WHERE username = ?', [normalizedUsername]);
+    const existingUsername = await query('SELECT id FROM users WHERE LOWER(username) = ?', [normalizedUsername]);
     if (existingUsername.length > 0) {
       if (explicitUsername) {
         return res.status(409).json({
@@ -189,6 +190,10 @@ async function register(req, res) {
     const token = generateToken({ id: userId, username: normalizedUsername, email: normalizedEmail, role: 'customer' });
     res.cookie('token', token, cookieOptions);
 
+    recordMetric('auth.register', 1, {
+      account_type: sanitizeMetricTag(resolvedAccountType)
+    });
+
     return res.status(201).json({
       success: true,
       message: resolvedAccountType === 'wholesale'
@@ -230,7 +235,7 @@ async function login(req, res) {
               cp.shop_name, cp.gst_number, cp.verification_status
        FROM users u
        LEFT JOIN customer_profiles cp ON u.id = cp.user_id
-       WHERE u.email = ? OR u.username = ?`,
+       WHERE LOWER(u.email) = ? OR LOWER(u.username) = ?`,
       [loginIdentifier, loginIdentifier]
     );
 
@@ -284,6 +289,11 @@ async function login(req, res) {
 
     const token = generateToken({ id: user.id, username: user.username || null, email: user.email, role: user.role });
     res.cookie('token', token, cookieOptions);
+
+    recordMetric('auth.login', 1, {
+      role: sanitizeMetricTag(user.role),
+      account_type: sanitizeMetricTag(user.account_type)
+    });
 
     return res.json({
       success: true,
@@ -365,7 +375,7 @@ async function ownerLogin(req, res) {
     );
 
     if (!matched) {
-      const customerMatch = await query("SELECT id FROM users WHERE email = ? AND role = 'customer' LIMIT 1", [cleanEmail]);
+      const customerMatch = await query("SELECT id FROM users WHERE LOWER(email) = ? AND role = 'customer' LIMIT 1", [cleanEmail]);
       if (customerMatch && customerMatch.length > 0) {
         return res.status(403).json({
           success: false,
@@ -389,6 +399,8 @@ async function ownerLogin(req, res) {
 
     const token = generateToken({ id: matched.id, email: matched.email, role: 'admin' });
     res.cookie('token', token, cookieOptions);
+
+    recordMetric('auth.owner_login', 1, { role: 'admin' });
 
     return res.json({
       success: true,
@@ -553,7 +565,10 @@ async function addAddress(req, res) {
 
 async function deleteAddress(req, res) {
   try {
-    const addressId = req.params.id;
+    const addressId = parsePositiveInt(req.params.id);
+    if (!addressId) {
+      return res.status(404).json({ success: false, message: 'Address not found.' });
+    }
     const result = await query(`DELETE FROM addresses WHERE id = ? AND user_id = ?`, [addressId, req.user.id]);
     if (!result || result.affectedRows === 0) {
       return res.status(404).json({ success: false, message: 'Address not found.' });
@@ -661,6 +676,11 @@ async function syncExternalUserToDatabase(req, res, {
 
   const token = generateToken({ id: dbUser.id, username: dbUser.username || null, email: dbUser.email, role: dbUser.role });
   res.cookie('token', token, cookieOptions);
+
+  recordMetric('auth.external_sync', 1, {
+    prefix: sanitizeMetricTag(usernamePrefix),
+    account_type: sanitizeMetricTag(dbUser.account_type)
+  });
 
   return res.json({
     success: true,

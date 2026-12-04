@@ -70,6 +70,10 @@ export default function ProductCard({ product }) {
         <img
           src={displayImage}
           alt={product.name_en || product.name}
+          onError={(e) => {
+            e.currentTarget.onerror = null;
+            e.currentTarget.src = '/assets/patli-kada-floral.png';
+          }}
           className="relative z-10 w-full h-full object-contain rounded-xl filter drop-shadow-[0_12px_16px_rgba(10,2,5,0.85)] group-hover:scale-105 transition-transform duration-300 select-none"
           loading="lazy"
         />

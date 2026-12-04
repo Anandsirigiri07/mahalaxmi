@@ -1,8 +1,9 @@
 const { query } = require('../config/db');
+const { recordMetric, sanitizeMetricTag } = require('../utils/helpers');
 
 const GEMINI_MODELS = [
-  'gemini-2.5-flash',
-  'gemini-2.0-flash',
+  'gemini-3-flash-preview',
+  'gemini-3.1-flash-lite',
   'gemini-flash-latest'
 ];
 
@@ -83,12 +84,15 @@ async function getStylistAdvice(req, res) {
     const apiKey = process.env.GEMINI_API_KEY || '';
     if (apiKey && apiKey.trim().length > 15) {
       for (const modelName of GEMINI_MODELS) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 8000);
         try {
           const response = await fetch(
             `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey.trim())}`,
             {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
+              signal: controller.signal,
               body: JSON.stringify({
                 contents: [
                   {
@@ -104,7 +108,7 @@ ${suggestedProducts.length > 0 ? suggestedProducts.map(m => `- ${m.name} (${m.sk
                 ],
                 generationConfig: {
                   temperature: 0.7,
-                  maxOutputTokens: 350
+                  maxOutputTokens: 800
                 }
               })
             }
@@ -112,18 +116,33 @@ ${suggestedProducts.length > 0 ? suggestedProducts.map(m => `- ${m.name} (${m.sk
 
           if (response.ok) {
             const data = await response.json();
-            const aiReply = data.candidates?.[0]?.content?.parts?.[0]?.text;
+            const parts = data.candidates?.[0]?.content?.parts || [];
+            const aiReply = parts
+              .filter(part => !part.thought && typeof part.text === 'string')
+              .map(part => part.text)
+              .join('\n')
+              .trim();
             if (aiReply) {
+              recordMetric('ai.stylist_request', 1, {
+                mode: sanitizeMetricTag(mode, 'retail'),
+                source: 'gemini',
+                model: sanitizeMetricTag(modelName)
+              });
               return res.json({
                 success: true,
                 source: `gemini-live (${modelName})`,
-                reply: aiReply.trim(),
+                reply: aiReply,
                 suggestedProducts
               });
             }
+          } else {
+            const errText = await response.text().catch(() => '');
+            console.warn(`Gemini API (${modelName}) HTTP ${response.status}: ${errText.slice(0, 180)}`);
           }
         } catch (err) {
           console.warn(`Gemini call to ${modelName} failed:`, err.message);
+        } finally {
+          clearTimeout(timer);
         }
       }
     }
@@ -148,6 +167,11 @@ ${suggestedProducts.length > 0 ? suggestedProducts.map(m => `- ${m.name} (${m.sk
     } else {
       advice = 'Namaste! Welcome to Mahalaxmi Novelties, Kalaburagi. Browse our six signature collections or contact us directly on WhatsApp (+91 98800 42188) for bespoke wholesale styling.';
     }
+
+    recordMetric('ai.stylist_request', 1, {
+      mode: sanitizeMetricTag(mode, 'retail'),
+      source: 'curated'
+    });
 
     return res.json({
       success: true,

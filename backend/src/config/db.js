@@ -19,6 +19,8 @@ const dotenv = require('dotenv');
 
 // Return Postgres BIGINT (OID 20, e.g. COUNT(*)) as JS integer to match MySQL/embedded behaviour
 types.setTypeParser(20, (val) => (val === null ? null : parseInt(val, 10)));
+// Return Postgres NUMERIC/DECIMAL (OID 1700) as JS float so charts and price totals stay numeric
+types.setTypeParser(1700, (val) => (val === null ? null : parseFloat(val)));
 
 let attachDatabasePool = null;
 try {
@@ -412,14 +414,18 @@ async function ensureConfiguredOwnerFromEnv() {
   if (!ownerEmail || (!ownerHashEnv && !ownerPassEnv)) return;
 
   try {
-    const existing = await query('SELECT id, role FROM users WHERE LOWER(email) = ?', [ownerEmail]);
+    const existing = await query('SELECT id, role, password_hash, is_active FROM users WHERE LOWER(email) = ?', [ownerEmail]);
     const bcrypt = require('bcryptjs');
     const hash = ownerHashEnv || bcrypt.hashSync(ownerPassEnv, 10);
     if (existing && existing.length > 0) {
-      if (existing[0].role !== 'admin') {
+      const userRow = existing[0];
+      const passwordMatches = ownerPassEnv
+        ? (userRow.password_hash ? bcrypt.compareSync(ownerPassEnv, userRow.password_hash) : false)
+        : (userRow.password_hash === ownerHashEnv);
+      if (userRow.role !== 'admin' || !passwordMatches || !userRow.is_active) {
         await query(
           "UPDATE users SET role = 'admin', password_hash = ?, is_active = TRUE WHERE id = ?",
-          [hash, existing[0].id]
+          [hash, userRow.id]
         );
       }
     } else {
@@ -530,6 +536,7 @@ async function initDatabase(options = {}) {
         console.log('✅ MySQL seed data verified.');
       }
 
+      await ensureConfiguredOwnerFromEnv();
       return true;
     } catch (error) {
       dbEngine = 'embedded';

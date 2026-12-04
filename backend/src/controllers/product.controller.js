@@ -1,4 +1,6 @@
 const { query, getConnection } = require('../config/db');
+const { persistUploadedFile, deleteUploadedFile } = require('../middleware/upload');
+const { parsePositiveInt, recordMetric } = require('../utils/helpers');
 
 /**
  * Get public products with search, category filter, dual pricing, and stock status
@@ -104,7 +106,10 @@ async function getProducts(req, res) {
  */
 async function getProductById(req, res) {
   try {
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(404).json({ success: false, message: 'Product not found.' });
+    }
 
     const products = await query(
       `SELECT p.*,
@@ -225,6 +230,14 @@ async function createProduct(req, res) {
       });
     }
 
+    const uploadedImageUrls = [];
+    if (req.files && req.files.length > 0) {
+      for (const file of req.files) {
+        const imageUrl = await persistUploadedFile(file, 'products');
+        if (imageUrl) uploadedImageUrls.push(imageUrl);
+      }
+    }
+
     await conn.beginTransaction();
 
     const [prodResult] = await conn.execute(
@@ -246,17 +259,12 @@ async function createProduct(req, res) {
 
     const productId = prodResult.insertId;
 
-    if (req.files && req.files.length > 0) {
-      for (let i = 0; i < req.files.length; i++) {
-        const file = req.files[i];
-        const imageUrl = `/uploads/${file.filename}`;
-        const isPrimary = i === 0;
-        await conn.execute(
-          `INSERT INTO product_images (product_id, image_url, is_primary, display_order)
-           VALUES (?, ?, ?, ?)`,
-          [productId, imageUrl, Boolean(isPrimary), i]
-        );
-      }
+    for (let i = 0; i < uploadedImageUrls.length; i++) {
+      await conn.execute(
+        `INSERT INTO product_images (product_id, image_url, is_primary, display_order)
+         VALUES (?, ?, ?, ?)`,
+        [productId, uploadedImageUrls[i], Boolean(i === 0), i]
+      );
     }
 
     let parsedVariants = [];
@@ -295,6 +303,11 @@ async function createProduct(req, res) {
 
     await conn.commit();
 
+    recordMetric('products.created', 1, { category_id: String(category_id) });
+    if (uploadedImageUrls.length > 0) {
+      recordMetric('products.images_uploaded', uploadedImageUrls.length, { context: 'create' });
+    }
+
     return res.status(201).json({
       success: true,
       message: 'Product created successfully with initial inventory.',
@@ -317,7 +330,10 @@ async function createProduct(req, res) {
  */
 async function updateProduct(req, res) {
   try {
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(404).json({ success: false, message: 'Product not found.' });
+    }
     const {
       category_id,
       name_en,
@@ -388,7 +404,10 @@ async function updateProduct(req, res) {
  */
 async function deleteProduct(req, res) {
   try {
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(404).json({ success: false, message: 'Product not found.' });
+    }
 
     const [orderCheck] = await query(`SELECT COUNT(*) as cnt FROM order_items WHERE product_id = ?`, [id]);
     if (orderCheck && orderCheck.cnt > 0) {
@@ -421,28 +440,46 @@ async function deleteProduct(req, res) {
  */
 async function uploadProductImages(req, res) {
   try {
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(404).json({ success: false, message: 'Product not found.' });
+    }
     if (!req.files || req.files.length === 0) {
       return res.status(400).json({ success: false, message: 'No images uploaded.' });
+    }
+
+    const existingProd = await query(`SELECT id FROM products WHERE id = ?`, [id]);
+    if (!existingProd || existingProd.length === 0) {
+      return res.status(404).json({ success: false, message: 'Product not found.' });
     }
 
     const [existingCount] = await query(`SELECT COUNT(*) as cnt FROM product_images WHERE product_id = ?`, [id]);
     const startOrder = existingCount ? existingCount.cnt : 0;
 
+    const uploadedImages = [];
     for (let i = 0; i < req.files.length; i++) {
       const file = req.files[i];
-      const imageUrl = `/uploads/${file.filename}`;
+      const imageUrl = await persistUploadedFile(file, 'products');
       const isPrimary = startOrder === 0 && i === 0;
-      await query(
+      const insertRes = await query(
         `INSERT INTO product_images (product_id, image_url, is_primary, display_order)
          VALUES (?, ?, ?, ?)`,
         [id, imageUrl, Boolean(isPrimary), startOrder + i]
       );
+      uploadedImages.push({
+        id: insertRes?.insertId ?? null,
+        image_url: imageUrl,
+        is_primary: Boolean(isPrimary),
+        display_order: startOrder + i
+      });
     }
+
+    recordMetric('products.images_uploaded', uploadedImages.length, { context: 'append' });
 
     return res.json({
       success: true,
-      message: 'Photos uploaded successfully.'
+      message: 'Photos uploaded successfully.',
+      images: uploadedImages
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -454,8 +491,18 @@ async function uploadProductImages(req, res) {
  */
 async function deleteProductImage(req, res) {
   try {
-    const { image_id } = req.params;
-    await query(`DELETE FROM product_images WHERE id = ?`, [image_id]);
+    const imageId = parsePositiveInt(req.params.image_id);
+    if (!imageId) {
+      return res.status(404).json({ success: false, message: 'Image not found.' });
+    }
+
+    const rows = await query(`SELECT id, image_url FROM product_images WHERE id = ?`, [imageId]);
+    if (!rows || rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Image not found.' });
+    }
+
+    await query(`DELETE FROM product_images WHERE id = ?`, [imageId]);
+    await deleteUploadedFile(rows[0].image_url);
     return res.json({ success: true, message: 'Image deleted.' });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });

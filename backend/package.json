@@ -9,6 +9,7 @@
     "init-db": "node src/config/initDbScript.js"
   },
   "dependencies": {
+    "@vercel/blob": "^2.9.0",
     "@vercel/functions": "^3.12.1",
     "bcryptjs": "^2.4.3",
     "cookie-parser": "^1.4.7",

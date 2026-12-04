@@ -56,13 +56,21 @@ export async function neonGetSessionAndToken() {
   const sessionUser = sessionRes?.data?.user || null;
   let jwt = sessionRes?.data?.session?.token || null;
 
-  if (!sessionUser && !jwt) {
+  // Neon Auth JWKS verification expects a 3-part signed JWT rather than an opaque session ID
+  if (typeof jwt !== 'string' || jwt.split('.').length !== 3) {
+    jwt = null;
+  }
+
+  if (!sessionUser && !sessionRes?.data?.session) {
     return null;
   }
 
   if (!jwt && typeof client.token === 'function') {
     const tokenRes = await client.token().catch(() => null);
-    jwt = tokenRes?.data?.token || null;
+    const mintedToken = tokenRes?.data?.token || null;
+    if (typeof mintedToken === 'string' && mintedToken.split('.').length === 3) {
+      jwt = mintedToken;
+    }
   }
 
   return {

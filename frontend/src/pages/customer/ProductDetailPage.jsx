@@ -604,6 +604,10 @@ export default function ProductDetailPage() {
             <img
               src={selectedImage}
               alt={product.name_en}
+              onError={(e) => {
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = '/assets/patli-kada-floral.png';
+              }}
               className="w-full h-full object-contain filter drop-shadow-[0_20px_32px_rgba(0,0,0,0.9)] select-none rounded-2xl"
             />
           </div>

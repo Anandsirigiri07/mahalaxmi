@@ -1,4 +1,6 @@
 const { query } = require('../config/db');
+const { persistUploadedFile } = require('../middleware/upload');
+const { parsePositiveInt } = require('../utils/helpers');
 
 const ALLOWED_SETTING_KEYS = new Set([
   'store_name_en',
@@ -51,7 +53,10 @@ async function updateSettings(req, res) {
     const incoming = { ...req.body };
 
     if (req.file) {
-      incoming.upi_qr_image = `/uploads/${req.file.filename}`;
+      const uploadedUrl = await persistUploadedFile(req.file, 'settings');
+      if (uploadedUrl) {
+        incoming.upi_qr_image = uploadedUrl;
+      }
     }
 
     for (const [key, val] of Object.entries(incoming)) {
@@ -156,7 +161,10 @@ async function addPincode(req, res) {
 
 async function updatePincode(req, res) {
   try {
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(404).json({ success: false, message: 'PIN code record not found.' });
+    }
     const { locality_name, delivery_fee, min_order_amount, estimated_delivery_hours, is_active } = req.body;
 
     await query(
@@ -185,7 +193,10 @@ async function updatePincode(req, res) {
 
 async function deletePincode(req, res) {
   try {
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(404).json({ success: false, message: 'PIN code record not found.' });
+    }
     await query(`DELETE FROM delivery_pincodes WHERE id = ?`, [id]);
     return res.json({ success: true, message: 'PIN code removed.' });
   } catch (error) {

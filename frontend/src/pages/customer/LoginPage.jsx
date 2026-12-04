@@ -4,7 +4,16 @@ import { Lock, User, Mail, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-
 import { useAuth } from '../../context/AuthContext';
 
 export default function LoginPage() {
-  const { login, loginWithMagicLink, loginWithGoogle, isSupabaseActive, isAuthenticated, isAdmin } = useAuth();
+  const {
+    login,
+    loginWithMagicLink,
+    loginWithGoogle,
+    oauthSyncing,
+    isNeonAuthActive,
+    isSupabaseActive,
+    isAuthenticated,
+    isAdmin
+  } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -86,10 +95,10 @@ export default function LoginPage() {
             Mahalaxmi Novelties · Wholesale &amp; Retail Jewellery Kalaburagi
           </p>
 
-          {isSupabaseActive && (
+          {(isNeonAuthActive || isSupabaseActive) && (
             <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-gold/15 border border-gold/30 text-[10px] text-gold-light">
               <span className="w-1.5 h-1.5 rounded-full bg-gold animate-pulse"></span>
-              <span>Supabase Authentication Ready</span>
+              <span>{isNeonAuthActive ? 'Neon Auth · Google Sign-In Ready' : 'Supabase Authentication Ready'}</span>
             </div>
           )}
         </div>
@@ -112,7 +121,7 @@ export default function LoginPage() {
           <button
             type="button"
             onClick={handleGoogleSignIn}
-            disabled={submitting}
+            disabled={submitting || oauthSyncing}
             className="w-full py-3 px-4 rounded-xl bg-white hover:bg-stone-100 text-stone-900 font-sans font-semibold text-xs tracking-wide shadow-md transition flex items-center justify-center space-x-2.5 active:scale-95 border border-stone-300"
           >
             <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
@@ -121,7 +130,7 @@ export default function LoginPage() {
               <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
               <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
             </svg>
-            <span>Continue with Google</span>
+            <span>{oauthSyncing ? 'Completing Google Sign-In...' : 'Continue with Google'}</span>
           </button>
 
           <div className="flex items-center space-x-3">

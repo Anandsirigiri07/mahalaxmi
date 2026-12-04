@@ -98,7 +98,7 @@ async function updateCategory(req, res) {
         description_kn ?? null,
         image_url ?? null,
         display_order !== undefined ? parseInt(display_order, 10) : null,
-        is_active !== undefined ? (is_active ? 1 : 0) : null,
+        is_active !== undefined ? Boolean(is_active) : null,
         id
       ]
     );

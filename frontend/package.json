@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@neon/auth": "^0.8.2",
     "@supabase/supabase-js": "^2.119.2",
     "axios": "^1.7.9",
     "browser-image-compression": "^2.0.2",

@@ -172,7 +172,7 @@ async function updatePincode(req, res) {
         delivery_fee !== undefined ? parseFloat(delivery_fee) : null,
         min_order_amount !== undefined ? parseFloat(min_order_amount) : null,
         estimated_delivery_hours !== undefined ? parseInt(estimated_delivery_hours, 10) : null,
-        is_active !== undefined ? (is_active ? 1 : 0) : null,
+        is_active !== undefined ? Boolean(is_active) : null,
         id
       ]
     );

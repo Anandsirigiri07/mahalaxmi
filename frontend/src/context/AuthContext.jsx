@@ -1,6 +1,12 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import api from '../services/api';
 import {
+  resolveNeonAuthUrl,
+  neonSignInWithGoogle,
+  neonGetSessionAndToken,
+  neonSignOut
+} from '../services/neonAuth';
+import {
   supabase,
   isSupabaseConfigured,
   supabaseSignIn,
@@ -40,6 +46,8 @@ function readStoredUser() {
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(readStoredUser);
   const [loading, setLoading] = useState(true);
+  const [oauthSyncing, setOauthSyncing] = useState(false);
+  const [isNeonAuthActive, setIsNeonAuthActive] = useState(Boolean(import.meta.env.VITE_NEON_AUTH_URL));
   const [lastEmailNotice, setLastEmailNotice] = useState(readEmailNotice);
 
   const saveEmailNotice = (notice) => {
@@ -78,11 +86,69 @@ export const AuthProvider = ({ children }) => {
     return null;
   }, []);
 
+  const syncNeonToBackend = useCallback(async (jwtToken, intent = {}) => {
+    if (!jwtToken) return null;
+    try {
+      const res = await api.post('/auth/neon-sync', {
+        token: jwtToken,
+        account_type: intent?.account_type || 'retail',
+        shop_name: intent?.shop_name || null,
+        gst_number: intent?.gst_number || null
+      });
+      if (res.data?.success && res.data.token && res.data.user) {
+        localStorage.setItem('mn_token', res.data.token);
+        localStorage.setItem('mn_user', JSON.stringify(res.data.user));
+        setUser(res.data.user);
+        if (res.data.email_notification) {
+          saveEmailNotice(res.data.email_notification);
+        }
+        return res.data.user;
+      }
+    } catch (syncErr) {
+      console.warn('Neon Auth sync notice:', syncErr.response?.data?.message || syncErr.message);
+    }
+    return null;
+  }, []);
+
   useEffect(() => {
     let unsubscribeSupabase = () => {};
 
     const checkAuth = async () => {
-      // 1. Check Supabase session if configured
+      const params = new URLSearchParams(window.location.search);
+      const hasNeonOAuthCallback = params.has('neon_oauth') || params.has('neon_auth_session_verifier');
+
+      // 1. Resolve Neon Auth availability and sync Neon Auth session if present
+      try {
+        const neonUrl = await resolveNeonAuthUrl();
+        setIsNeonAuthActive(Boolean(neonUrl));
+
+        if (neonUrl && (!localStorage.getItem('mn_token') || hasNeonOAuthCallback)) {
+          if (hasNeonOAuthCallback) setOauthSyncing(true);
+          const neonSession = await neonGetSessionAndToken();
+          if (neonSession?.token) {
+            let intent = {};
+            try {
+              const rawIntent = sessionStorage.getItem('mn_oauth_intent');
+              if (rawIntent) intent = JSON.parse(rawIntent);
+              sessionStorage.removeItem('mn_oauth_intent');
+            } catch {}
+            await syncNeonToBackend(neonSession.token, intent);
+          }
+          if (hasNeonOAuthCallback) {
+            params.delete('neon_oauth');
+            params.delete('neon_auth_session_verifier');
+            const remaining = params.toString();
+            const cleanUrl = `${window.location.pathname}${remaining ? `?${remaining}` : ''}${window.location.hash}`;
+            window.history.replaceState({}, document.title, cleanUrl);
+          }
+        }
+      } catch (neonErr) {
+        console.warn('Neon Auth session check notice:', neonErr?.message || neonErr);
+      } finally {
+        setOauthSyncing(false);
+      }
+
+      // 2. Check optional secondary Supabase session if configured
       if (isSupabaseConfigured && supabase) {
         try {
           const session = await supabaseGetSession();
@@ -260,12 +326,28 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const loginWithGoogle = async () => {
+  const loginWithGoogle = async (intentOptions = null) => {
+    if (intentOptions && typeof intentOptions === 'object') {
+      try {
+        sessionStorage.setItem('mn_oauth_intent', JSON.stringify(intentOptions));
+      } catch {}
+    }
+
+    const neonUrl = await resolveNeonAuthUrl();
+    if (neonUrl) {
+      setIsNeonAuthActive(true);
+      await neonSignInWithGoogle({
+        callbackURL: `${window.location.origin}/login?neon_oauth=1`
+      });
+      return { success: true };
+    }
+
     if (isSupabaseConfigured && supabase) {
       await supabaseSignInWithGoogle();
       return { success: true };
     }
-    throw new Error('Google Sign-In requires Supabase OAuth configuration. Please sign in or register using your email and password.');
+
+    throw new Error('Google Sign-In requires Neon Auth or Supabase OAuth configuration.');
   };
 
   const ownerLogin = async (credentials) => {
@@ -335,6 +417,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = async () => {
+    await neonSignOut();
     if (isSupabaseConfigured && supabase) {
       try {
         await supabaseSignOut();
@@ -374,6 +457,7 @@ export const AuthProvider = ({ children }) => {
       login,
       loginWithMagicLink,
       loginWithGoogle,
+      oauthSyncing,
       ownerLogin,
       getOwnerStatus,
       ownerRegister,
@@ -387,6 +471,7 @@ export const AuthProvider = ({ children }) => {
       isWholesale,
       isWholesaleApproved,
       isWholesalePending,
+      isNeonAuthActive,
       isSupabaseActive: isSupabaseConfigured
     }}>
       {children}

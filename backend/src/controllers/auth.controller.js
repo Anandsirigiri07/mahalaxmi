@@ -45,7 +45,7 @@ async function mergeGuestCart(userId, sessionId) {
         await query(
           `INSERT INTO cart_items (cart_id, product_id, quantity, unit_price, is_wholesale_pricing)
            VALUES (?, ?, ?, ?, ?)`,
-          [userCartId, gi.product_id, gi.quantity, gi.unit_price, gi.is_wholesale_pricing ? 1 : 0]
+          [userCartId, gi.product_id, gi.quantity, gi.unit_price, Boolean(gi.is_wholesale_pricing)]
         );
       }
       await query(`DELETE FROM cart_items WHERE id = ?`, [gi.id]);
@@ -537,7 +537,7 @@ async function addAddress(req, res) {
         city || 'Kalaburagi',
         state || 'Karnataka',
         String(pin_code).trim(),
-        is_default ? 1 : 0
+        Boolean(is_default)
       ]
     );
 
@@ -561,6 +561,196 @@ async function deleteAddress(req, res) {
     return res.json({ success: true, message: 'Address removed successfully.' });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
+  }
+}
+
+let cachedJwksUrl = null;
+let cachedJwksResolver = null;
+
+async function getNeonJwksResolver(jwksUrl) {
+  const { createRemoteJWKSet } = await import('jose');
+  if (!cachedJwksResolver || cachedJwksUrl !== jwksUrl) {
+    cachedJwksUrl = jwksUrl;
+    cachedJwksResolver = createRemoteJWKSet(new URL(jwksUrl));
+  }
+  return cachedJwksResolver;
+}
+
+/**
+ * Shared external OAuth / IdP user sync helper:
+ * Finds or creates customer in database, merges guest cart, sends Welcome & Updates email, issues JWT.
+ */
+async function syncExternalUserToDatabase(req, res, {
+  verifiedEmail,
+  fullName = '',
+  preferredUsername = '',
+  phone = '0000000000',
+  accountType = 'retail',
+  shopName = null,
+  gstNumber = null,
+  usernamePrefix = 'mn'
+}) {
+  const existing = await query(
+    `SELECT u.id, u.full_name, u.username, u.email, u.phone, u.role, u.account_type, u.is_active,
+            cp.shop_name, cp.gst_number, cp.verification_status
+     FROM users u
+     LEFT JOIN customer_profiles cp ON u.id = cp.user_id
+     WHERE LOWER(u.email) = ?`,
+    [verifiedEmail]
+  );
+
+  let dbUser;
+  if (existing && existing.length > 0) {
+    dbUser = existing[0];
+    if (!dbUser.is_active) {
+      return res.status(403).json({
+        success: false,
+        message: 'This account has been deactivated. Contact Mahalaxmi Novelties.'
+      });
+    }
+  } else {
+    const cleanName = String(fullName || verifiedEmail.split('@')[0]).trim();
+    let cleanUsername = String(preferredUsername || verifiedEmail.split('@')[0])
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]/g, '')
+      .slice(0, 22);
+    if (cleanUsername.length < 3) {
+      cleanUsername = `${usernamePrefix}_${Date.now().toString().slice(-5)}`;
+    }
+    const dupUsername = await query(`SELECT id FROM users WHERE username = ?`, [cleanUsername]);
+    if (dupUsername && dupUsername.length > 0) {
+      cleanUsername = `${cleanUsername}_${Math.floor(100 + Math.random() * 900)}`;
+    }
+    const cleanPhone = String(phone || '0000000000').trim() || '0000000000';
+    const resolvedAcct = accountType === 'wholesale' ? 'wholesale' : 'retail';
+    const randomHash = bcrypt.hashSync(crypto.randomBytes(24).toString('hex'), 10);
+
+    const ins = await query(
+      `INSERT INTO users (full_name, username, email, phone, password_hash, role, account_type, is_active)
+       VALUES (?, ?, ?, ?, ?, 'customer', ?, TRUE)`,
+      [cleanName, cleanUsername, verifiedEmail, cleanPhone, randomHash, resolvedAcct]
+    );
+    const userId = ins.insertId;
+    if (resolvedAcct === 'wholesale') {
+      await query(
+        `INSERT INTO customer_profiles (user_id, shop_name, gst_number, verification_status)
+         VALUES (?, ?, ?, 'pending')`,
+        [userId, shopName || null, gstNumber || null]
+      );
+    }
+    dbUser = {
+      id: userId,
+      full_name: cleanName,
+      username: cleanUsername,
+      email: verifiedEmail,
+      phone: cleanPhone,
+      role: 'customer',
+      account_type: resolvedAcct,
+      shop_name: shopName || null,
+      gst_number: gstNumber || null,
+      verification_status: resolvedAcct === 'wholesale' ? 'pending' : null
+    };
+  }
+
+  await mergeGuestCart(dbUser.id, req.headers['x-session-id']);
+
+  let emailNotification = null;
+  try {
+    emailNotification = await sendLoginWelcomeEmail(dbUser);
+  } catch (_) {}
+
+  const token = generateToken({ id: dbUser.id, username: dbUser.username || null, email: dbUser.email, role: dbUser.role });
+  res.cookie('token', token, cookieOptions);
+
+  return res.json({
+    success: true,
+    token,
+    user: dbUser,
+    email_notification: emailNotification
+  });
+}
+
+/**
+ * Public Auth Configuration (exposes non-secret Neon Auth / OAuth endpoint availability)
+ */
+function getAuthConfig(req, res) {
+  const neonAuthUrl = (process.env.NEON_AUTH_BASE_URL || process.env.VITE_NEON_AUTH_URL || '').trim();
+  const isSupabaseEnabled = Boolean(
+    (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL) &&
+    (process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY)
+  );
+  return res.json({
+    success: true,
+    neonAuthUrl: neonAuthUrl || null,
+    isNeonAuthEnabled: Boolean(neonAuthUrl),
+    isSupabaseEnabled,
+    googleOAuthEnabled: Boolean(neonAuthUrl || isSupabaseEnabled)
+  });
+}
+
+/**
+ * Sync verified Neon Auth (Managed Better Auth / Google OAuth) JWT to backend database
+ */
+async function neonSync(req, res) {
+  try {
+    const authHeader = req.headers.authorization;
+    const rawToken = req.body?.token || (authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : '');
+    const { account_type, shop_name, gst_number } = req.body || {};
+
+    const baseUrl = (process.env.NEON_AUTH_BASE_URL || process.env.VITE_NEON_AUTH_URL || '').trim().replace(/\/$/, '');
+    const jwksUrl = (process.env.NEON_AUTH_JWKS_URL || (baseUrl ? `${baseUrl}/.well-known/jwks.json` : '')).trim();
+
+    if (!jwksUrl || !rawToken) {
+      return res.status(400).json({
+        success: false,
+        message: 'Neon Auth JWKS configuration and session token are required.'
+      });
+    }
+
+    let payload;
+    try {
+      const { jwtVerify } = await import('jose');
+      const jwks = await getNeonJwksResolver(jwksUrl);
+      ({ payload } = await jwtVerify(rawToken, jwks));
+    } catch (verifyErr) {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid or expired Neon Auth session token.'
+      });
+    }
+
+    let verifiedEmail = String(payload?.email || '').trim().toLowerCase();
+    let verifiedName = String(payload?.name || '').trim();
+
+    if (!verifiedEmail && payload?.sub) {
+      const neonRows = await query(
+        `SELECT email, name FROM neon_auth."user" WHERE id = ? LIMIT 1`,
+        [String(payload.sub)]
+      ).catch(() => []);
+      if (neonRows && neonRows.length > 0) {
+        verifiedEmail = String(neonRows[0].email || '').trim().toLowerCase();
+        verifiedName = verifiedName || String(neonRows[0].name || '').trim();
+      }
+    }
+
+    if (!verifiedEmail) {
+      return res.status(400).json({
+        success: false,
+        message: 'Verified email address not available from Neon Auth token.'
+      });
+    }
+
+    return syncExternalUserToDatabase(req, res, {
+      verifiedEmail,
+      fullName: verifiedName,
+      accountType: account_type,
+      shopName: shop_name,
+      gstNumber: gst_number,
+      usernamePrefix: 'ng'
+    });
+  } catch (error) {
+    console.error('Neon Auth Sync Error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to synchronize Neon Auth session.' });
   }
 }
 
@@ -604,75 +794,17 @@ async function supabaseSync(req, res) {
     }
 
     const meta = sbUser.user_metadata || {};
-    const existing = await query(
-      `SELECT u.id, u.full_name, u.username, u.email, u.phone, u.role, u.account_type, u.is_active,
-              cp.shop_name, cp.gst_number, cp.verification_status
-       FROM users u
-       LEFT JOIN customer_profiles cp ON u.id = cp.user_id
-       WHERE u.email = ?`,
-      [verifiedEmail]
-    );
+    const resolvedAcct = (account_type || meta.account_type || (meta.business_name ? 'wholesale' : 'retail')) === 'wholesale' ? 'wholesale' : 'retail';
 
-    let dbUser;
-    if (existing && existing.length > 0) {
-      dbUser = existing[0];
-    } else {
-      const cleanName = String(meta.full_name || verifiedEmail.split('@')[0]).trim();
-      let cleanUsername = String(meta.username || verifiedEmail.split('@')[0])
-        .toLowerCase()
-        .replace(/[^a-z0-9._-]/g, '')
-        .slice(0, 22);
-      if (cleanUsername.length < 3) cleanUsername = `sb_${Date.now().toString().slice(-5)}`;
-      const dupUsername = await query(`SELECT id FROM users WHERE username = ?`, [cleanUsername]);
-      if (dupUsername && dupUsername.length > 0) {
-        cleanUsername = `${cleanUsername}_${Math.floor(100 + Math.random() * 900)}`;
-      }
-      const cleanPhone = String(meta.phone || '0000000000').trim();
-      const resolvedAcct = (account_type || meta.account_type || (meta.business_name ? 'wholesale' : 'retail')) === 'wholesale' ? 'wholesale' : 'retail';
-      const randomHash = bcrypt.hashSync(crypto.randomBytes(24).toString('hex'), 10);
-
-      const ins = await query(
-        `INSERT INTO users (full_name, username, email, phone, password_hash, role, account_type, is_active)
-         VALUES (?, ?, ?, ?, ?, 'customer', ?, TRUE)`,
-        [cleanName, cleanUsername, verifiedEmail, cleanPhone, randomHash, resolvedAcct]
-      );
-      const userId = ins.insertId;
-      if (resolvedAcct === 'wholesale') {
-        await query(
-          `INSERT INTO customer_profiles (user_id, shop_name, gst_number, verification_status)
-           VALUES (?, ?, ?, 'pending')`,
-          [userId, shop_name || meta.business_name || null, gst_number || meta.gstin || null]
-        );
-      }
-      dbUser = {
-        id: userId,
-        full_name: cleanName,
-        username: cleanUsername,
-        email: verifiedEmail,
-        phone: cleanPhone,
-        role: 'customer',
-        account_type: resolvedAcct,
-        shop_name: shop_name || meta.business_name || null,
-        gst_number: gst_number || meta.gstin || null,
-        verification_status: resolvedAcct === 'wholesale' ? 'pending' : null
-      };
-    }
-
-    await mergeGuestCart(dbUser.id, req.headers['x-session-id']);
-
-    let emailNotification = null;
-    try {
-      emailNotification = await sendLoginWelcomeEmail(dbUser);
-    } catch (_) {}
-
-    const token = generateToken({ id: dbUser.id, username: dbUser.username || null, email: dbUser.email, role: dbUser.role });
-    res.cookie('token', token, cookieOptions);
-
-    return res.json({
-      success: true,
-      token,
-      user: dbUser,
-      email_notification: emailNotification
+    return syncExternalUserToDatabase(req, res, {
+      verifiedEmail,
+      fullName: meta.full_name || verifiedEmail.split('@')[0],
+      preferredUsername: meta.username,
+      phone: meta.phone || '0000000000',
+      accountType: resolvedAcct,
+      shopName: shop_name || meta.business_name || null,
+      gstNumber: gst_number || meta.gstin || null,
+      usernamePrefix: 'sb'
     });
   } catch (error) {
     console.error('Supabase Sync Error:', error);
@@ -683,6 +815,8 @@ async function supabaseSync(req, res) {
 module.exports = {
   register,
   login,
+  getAuthConfig,
+  neonSync,
   supabaseSync,
   getOwnerStatus,
   ownerRegister,

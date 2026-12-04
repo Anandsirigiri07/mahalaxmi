@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { query, isUsingFallback } = require('../config/db');
+const { query, isUsingFallback, getDbEngine } = require('../config/db');
 const {
   getIntegrationStatus,
   sendEmailNotification,
@@ -199,30 +199,46 @@ async function sendTestNotification(req, res) {
 async function getDatabaseInspector(req, res) {
   try {
     const schemaMap = parseSchemaDefinitions();
-    const tables = [];
-    let totalRows = 0;
-
-    for (const tableName of SCHEMA_TABLES) {
-      const countRes = await query(`SELECT COUNT(*) AS cnt FROM ${tableName}`).catch(() => [{ cnt: 0 }]);
-      const rowCount = Number(countRes?.[0]?.cnt || 0);
-      totalRows += rowCount;
-      const meta = schemaMap[tableName] || {
-        ddl: `CREATE TABLE IF NOT EXISTS ${tableName} (id INT AUTO_INCREMENT PRIMARY KEY);`,
-        columns: [{ name: 'id', definition: 'INT AUTO_INCREMENT PRIMARY KEY' }]
-      };
-      tables.push({
-        table_name: tableName,
-        row_count: rowCount,
-        column_count: meta.columns.length,
-        columns: meta.columns,
-        ddl: meta.ddl
-      });
-    }
+    const tables = await Promise.all(
+      SCHEMA_TABLES.map(async (tableName) => {
+        const countRes = await query(`SELECT COUNT(*) AS cnt FROM ${tableName}`).catch(() => [{ cnt: 0 }]);
+        const rowCount = Number(countRes?.[0]?.cnt || 0);
+        const meta = schemaMap[tableName] || {
+          ddl: `CREATE TABLE IF NOT EXISTS ${tableName} (id INT AUTO_INCREMENT PRIMARY KEY);`,
+          columns: [{ name: 'id', definition: 'INT AUTO_INCREMENT PRIMARY KEY' }]
+        };
+        return {
+          table_name: tableName,
+          row_count: rowCount,
+          column_count: meta.columns.length,
+          columns: meta.columns,
+          ddl: meta.ddl
+        };
+      })
+    );
+    const totalRows = tables.reduce((acc, t) => acc + t.row_count, 0);
 
     const isAdmin = req.user && req.user.role === 'admin';
     const currentUserId = req.user ? Number(req.user.id) : null;
 
-    const rawUsers = await query(`SELECT * FROM users`).catch(() => []);
+    const [
+      rawUsers,
+      categories,
+      productsRaw,
+      ordersRaw,
+      pincodes,
+      settings,
+      notificationsRaw
+    ] = await Promise.all([
+      query(`SELECT * FROM users`).catch(() => []),
+      query(`SELECT * FROM categories ORDER BY display_order ASC, id ASC`).catch(() => []),
+      query(`SELECT * FROM products`).catch(() => []),
+      query(`SELECT * FROM orders ORDER BY id DESC LIMIT ? OFFSET ?`, [10, 0]).catch(() => []),
+      query(`SELECT * FROM delivery_pincodes`).catch(() => []),
+      query(`SELECT * FROM business_settings`).catch(() => []),
+      query(`SELECT * FROM notifications ORDER BY created_at DESC LIMIT ?`, [10]).catch(() => [])
+    ]);
+
     const users = [...rawUsers]
       .sort((a, b) => Number(b.id) - Number(a.id))
       .slice(0, 12)
@@ -243,8 +259,6 @@ async function getDatabaseInspector(req, res) {
         };
       });
 
-    const categories = await query(`SELECT * FROM categories ORDER BY display_order ASC, id ASC`).catch(() => []);
-    const productsRaw = await query(`SELECT * FROM products`).catch(() => []);
     const products = (productsRaw || []).slice(0, 12).map(p => ({
       id: p.id,
       sku: p.sku,
@@ -255,7 +269,6 @@ async function getDatabaseInspector(req, res) {
       available_stock: p.available_stock ?? null
     }));
 
-    const ordersRaw = await query(`SELECT * FROM orders ORDER BY id DESC LIMIT ? OFFSET ?`, [10, 0]).catch(() => []);
     const orders = (ordersRaw || []).slice(0, 10).map(o => ({
       id: o.id,
       order_number: o.order_number,
@@ -266,10 +279,6 @@ async function getDatabaseInspector(req, res) {
       total_amount: o.total_amount,
       created_at: o.created_at
     }));
-
-    const pincodes = await query(`SELECT * FROM delivery_pincodes`).catch(() => []);
-    const settings = await query(`SELECT * FROM business_settings`).catch(() => []);
-    const notificationsRaw = await query(`SELECT * FROM notifications ORDER BY created_at DESC LIMIT ?`, [10]).catch(() => []);
     const notifications = (notificationsRaw || []).map(n => ({
       id: n.id,
       title: n.title,
@@ -284,9 +293,16 @@ async function getDatabaseInspector(req, res) {
       created_at: n.created_at
     }));
 
+    const engineType = getDbEngine();
+    const engineLabel = engineType === 'postgres'
+      ? 'Neon PostgreSQL 18 (Lakebase Postgres)'
+      : engineType === 'mysql'
+        ? 'MySQL 8+ (InnoDB)'
+        : 'Embedded Relational JSON Store (Schema-Synced)';
+
     return res.json({
       success: true,
-      engine: isUsingFallback() ? 'Embedded Relational JSON Store (Schema-Synced)' : 'MySQL 8+ (InnoDB)',
+      engine: engineLabel,
       total_tables: tables.length,
       total_rows: totalRows,
       tables,

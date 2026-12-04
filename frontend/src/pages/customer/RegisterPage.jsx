@@ -28,7 +28,11 @@ export default function RegisterPage() {
     setError('');
     setSubmitting(true);
     try {
-      await loginWithGoogle();
+      await loginWithGoogle({
+        account_type: accountType,
+        shop_name: accountType === 'wholesale' ? shopName : null,
+        gst_number: accountType === 'wholesale' ? gstNumber : null
+      });
     } catch (err) {
       setError(err.message || 'Google registration failed.');
     } finally {

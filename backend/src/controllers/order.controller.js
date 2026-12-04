@@ -145,17 +145,14 @@ async function placeOrder(req, res) {
         });
       }
 
-      const [invRows] = await conn.execute(
-        `SELECT p.id, p.sku, p.name_en, p.retail_price, p.wholesale_price, p.moq, p.is_active,
-                COALESCE(i.physical_stock, 0) AS physical_stock,
-                COALESCE(i.reserved_stock, 0) AS reserved_stock
+      const [prodRows] = await conn.execute(
+        `SELECT p.id, p.sku, p.name_en, p.retail_price, p.wholesale_price, p.moq, p.is_active
          FROM products p
-         LEFT JOIN inventory i ON p.id = i.product_id
          WHERE p.id = ? FOR UPDATE`,
         [productId]
       );
 
-      if (invRows.length === 0 || !invRows[0].is_active) {
+      if (prodRows.length === 0 || !prodRows[0].is_active) {
         await conn.rollback();
         return res.status(400).json({
           success: false,
@@ -163,7 +160,16 @@ async function placeOrder(req, res) {
         });
       }
 
-      const prod = invRows[0];
+      const [invStockRows] = await conn.execute(
+        `SELECT physical_stock, reserved_stock FROM inventory WHERE product_id = ? FOR UPDATE`,
+        [productId]
+      );
+
+      const prod = {
+        ...prodRows[0],
+        physical_stock: invStockRows.length > 0 ? invStockRows[0].physical_stock : 0,
+        reserved_stock: invStockRows.length > 0 ? invStockRows[0].reserved_stock : 0
+      };
       const available = prod.physical_stock - prod.reserved_stock;
 
       if (qty > available) {
@@ -191,7 +197,7 @@ async function placeOrder(req, res) {
         unit_price: unitPrice,
         quantity: qty,
         subtotal: lineTotal,
-        is_wholesale: useWholesale ? 1 : 0,
+        is_wholesale: Boolean(useWholesale),
         current_physical: prod.physical_stock,
         current_reserved: prod.reserved_stock
       });
@@ -227,7 +233,7 @@ async function placeOrder(req, res) {
 
     const totalAmount = subtotal + deliveryCharge;
     const orderNumber = generateOrderNumber();
-    const orderType = validatedItems.some(i => i.is_wholesale === 1) ? 'wholesale' : 'retail';
+    const orderType = validatedItems.some(i => Boolean(i.is_wholesale)) ? 'wholesale' : 'retail';
     const orderStatus = 'pending';
     const paymentStatus = payment_method === 'upi_qr' ? 'pending_verification' : 'pending';
 
@@ -322,7 +328,7 @@ async function placeOrder(req, res) {
 
     // 9. Clear user's cart
     await conn.execute(
-      `DELETE ci FROM cart_items ci INNER JOIN carts c ON ci.cart_id = c.id WHERE c.user_id = ?`,
+      `DELETE FROM cart_items WHERE cart_id IN (SELECT id FROM carts WHERE user_id = ?)`,
       [userId]
     );
 

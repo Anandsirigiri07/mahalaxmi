@@ -240,7 +240,7 @@ async function createProduct(req, res) {
         parsedRetail,
         parsedWholesale,
         parsedMoq,
-        is_featured === true || is_featured === 'true' ? 1 : 0
+        is_featured === true || is_featured === 'true'
       ]
     );
 
@@ -254,7 +254,7 @@ async function createProduct(req, res) {
         await conn.execute(
           `INSERT INTO product_images (product_id, image_url, is_primary, display_order)
            VALUES (?, ?, ?, ?)`,
-          [productId, imageUrl, isPrimary ? 1 : 0, i]
+          [productId, imageUrl, Boolean(isPrimary), i]
         );
       }
     }
@@ -360,8 +360,8 @@ async function updateProduct(req, res) {
         retail_price !== undefined ? parseFloat(retail_price) : null,
         wholesale_price !== undefined ? parseFloat(wholesale_price) : null,
         moq !== undefined ? parseInt(moq, 10) : null,
-        is_active !== undefined ? (is_active ? 1 : 0) : null,
-        is_featured !== undefined ? (is_featured ? 1 : 0) : null,
+        is_active !== undefined ? Boolean(is_active) : null,
+        is_featured !== undefined ? Boolean(is_featured) : null,
         id
       ]
     );
@@ -436,7 +436,7 @@ async function uploadProductImages(req, res) {
       await query(
         `INSERT INTO product_images (product_id, image_url, is_primary, display_order)
          VALUES (?, ?, ?, ?)`,
-        [id, imageUrl, isPrimary ? 1 : 0, startOrder + i]
+        [id, imageUrl, Boolean(isPrimary), startOrder + i]
       );
     }
 

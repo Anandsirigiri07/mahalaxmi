@@ -233,13 +233,13 @@ async function addToCart(req, res) {
       }
       await conn.execute(
         `UPDATE cart_items SET quantity = ?, unit_price = ?, is_wholesale_pricing = ? WHERE id = ?`,
-        [newTotalQty, unitPrice, effectiveWholesale ? 1 : 0, existingItems[0].id]
+        [newTotalQty, unitPrice, Boolean(effectiveWholesale), existingItems[0].id]
       );
     } else {
       await conn.execute(
         `INSERT INTO cart_items (cart_id, product_id, quantity, unit_price, is_wholesale_pricing)
          VALUES (?, ?, ?, ?, ?)`,
-        [cartId, product_id, addQty, unitPrice, effectiveWholesale ? 1 : 0]
+        [cartId, product_id, addQty, unitPrice, Boolean(effectiveWholesale)]
       );
     }
 
@@ -365,9 +365,9 @@ async function clearCart(req, res) {
     const sessionId = req.headers['x-session-id'] || 'guest';
 
     if (userId) {
-      await query(`DELETE ci FROM cart_items ci INNER JOIN carts c ON ci.cart_id = c.id WHERE c.user_id = ?`, [userId]);
+      await query(`DELETE FROM cart_items WHERE cart_id IN (SELECT id FROM carts WHERE user_id = ?)`, [userId]);
     } else {
-      await query(`DELETE ci FROM cart_items ci INNER JOIN carts c ON ci.cart_id = c.id WHERE c.session_id = ? AND c.user_id IS NULL`, [sessionId]);
+      await query(`DELETE FROM cart_items WHERE cart_id IN (SELECT id FROM carts WHERE session_id = ? AND user_id IS NULL)`, [sessionId]);
     }
 
     return res.json({ success: true, message: 'Cart cleared.' });
@@ -436,7 +436,7 @@ async function switchCartMode(req, res) {
       }
       await conn.execute(
         `UPDATE cart_items SET quantity = ?, unit_price = ?, is_wholesale_pricing = ? WHERE id = ?`,
-        [targetQty, targetPrice, mode === 'wholesale' ? 1 : 0, item.id]
+        [targetQty, targetPrice, mode === 'wholesale', item.id]
       );
     }
 

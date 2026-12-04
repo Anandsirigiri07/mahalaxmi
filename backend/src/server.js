@@ -6,10 +6,19 @@ const cookieParser = require('cookie-parser');
 const path = require('path');
 const fs = require('fs');
 
-require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
-require('dotenv').config();
+const dotenv = require('dotenv');
+[
+  path.resolve(__dirname, '../../.env.local'),
+  path.resolve(__dirname, '../../.env'),
+  path.resolve(__dirname, '../.env.local'),
+  path.resolve(__dirname, '../.env')
+].forEach((envPath) => {
+  if (fs.existsSync(envPath)) {
+    dotenv.config({ path: envPath });
+  }
+});
 
-const { initDatabase, ensureDbInitialized, isDbConnected } = require('./config/db');
+const { initDatabase, ensureDbInitialized, isDbConnected, getDbEngine } = require('./config/db');
 const { localUploadDir, tmpUploadDir } = require('./middleware/upload');
 
 // Route Handlers
@@ -80,6 +89,8 @@ app.get('/api/health', async (req, res) => {
     store: 'Mahalaxmi Novelties (ಮಹಾಲಕ್ಷ್ಮೀ ನಾವೆಲ್ಟೀಸ್)',
     location: 'Sangam Talkies Complex, Kalaburagi - 585 101',
     database_connected: isDbConnected(),
+    database_engine: getDbEngine(),
+    neon_auth_configured: Boolean(process.env.NEON_AUTH_BASE_URL || process.env.VITE_NEON_AUTH_URL),
     timestamp: new Date().toISOString()
   });
 });
@@ -131,7 +142,7 @@ app.use((err, req, res, next) => {
 async function startServer() {
   await initDatabase();
 
-  app.listen(PORT, () => {
+  const server = app.listen(PORT, () => {
     console.log(`=======================================================`);
     console.log(` ✨ Mahalaxmi Novelties Backend API Server Running`);
     console.log(` 📍 Location: S.B. Temple Road, Kalaburagi - 585 101`);
@@ -139,6 +150,8 @@ async function startServer() {
     console.log(` 📱 Client Allowed Origin: ${CLIENT_URL}`);
     console.log(`=======================================================`);
   });
+  server.keepAliveTimeout = 65000;
+  server.headersTimeout = 66000;
 }
 
 if (require.main === module) {
